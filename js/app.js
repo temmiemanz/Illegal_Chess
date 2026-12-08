@@ -4,11 +4,21 @@
   const OF = E.OF, FILE = E.FILE, RANK = E.RANK, ABS = E.ABS;
 
   const ROSTER = [
-    ["Pip", 350, 1], ["Scout", 600, 2], ["Dusty", 850, 3], ["Marlowe", 1100, 4],
-    ["Nova", 1350, 5], ["Viktor", 1600, 6], ["Saint", 1900, 7], ["Mirror", 2200, 8],
-    ["Kaiju", 2500, 8], ["Overlord", 2850, 8]
+    ["Pip", 250, 1], ["Scout", 400, 1], ["Dusty", 550, 2], ["Marlowe", 700, 3],
+    ["Nova", 1000, 4], ["Viktor", 1200, 5], ["Saint", 1400, 6],
+    ["Mirror", 1500, 6], ["Ember", 1800, 7], ["Atlas", 2100, 7],
+    ["Vesper", 2200, 8], ["Sable", 2450, 8],
+    ["Kaiju", 2700, 8], ["Overlord", 3200, 8]
   ];
-  const BOT_ART = ["wp", "wn", "wb", "wr", "wq", "bn", "bb", "br", "bq", "bk"];
+  const BOT_ART = ["wp", "wn", "wb", "wr", "bp", "bn", "bb", "br", "wq", "wk", "bq", "bk", "wq", "bq"];
+  const TIERS = [
+    { name: "Beginner", from: 0, to: 3, cls: "t1" },
+    { name: "Intermediate", from: 4, to: 6, cls: "t2" },
+    { name: "Advanced", from: 7, to: 9, cls: "t3" },
+    { name: "Master", from: 10, to: 11, cls: "t4" },
+    { name: "Grandmaster", from: 12, to: 13, cls: "t5" }
+  ];
+  function tierIdx(i) { return TIERS.findIndex(t => i >= t.from && i <= t.to); }
   const GLYPH = { 1: "wp", 2: "wn", 3: "wb", 4: "wr", 5: "wq", 6: "wk" };
   const ART = window.ICPIECES || {};
   function code(p) { const c = GLYPH[ABS(p)]; return p > 0 ? c : "b" + c[1]; }
@@ -133,12 +143,14 @@
     };
   })();
 
-  const RAND = [0.35, 0.15, 0.05, 0, 0, 0, 0, 0, 0, 0];
+  const RAND = [0.55, 0.35, 0.22, 0.12, 0.06, 0.03, 0, 0, 0, 0, 0, 0, 0, 0];
   const SF = (function () {
     const CFG = [
-      { skill: 0, depth: 1 }, { skill: 0, depth: 2 }, { skill: 3, depth: 3 }, { skill: 6, depth: 5 },
-      { elo: 1350, ms: 350 }, { elo: 1600, ms: 400 }, { elo: 1900, ms: 500 },
-      { elo: 2200, ms: 600 }, { elo: 2500, ms: 800 }, { elo: 2850, ms: 1000 }
+      { skill: 0, depth: 1 }, { skill: 0, depth: 1 }, { skill: 0, depth: 2 }, { skill: 2, depth: 2 },
+      { skill: 4, depth: 3 }, { skill: 7, depth: 4 },
+      { elo: 1400, ms: 250 }, { elo: 1500, ms: 300 }, { elo: 1800, ms: 400 }, { elo: 2100, ms: 500 },
+      { elo: 2200, ms: 600 }, { elo: 2450, ms: 800 }, { elo: 2700, ms: 1000 },
+      { full: true, ms: 1500 }
     ];
     let w = null, cur = null, next = null, ok = false, dead = false, done0;
     const ready = new Promise(res => { done0 = res; });
@@ -149,12 +161,15 @@
       if (c.elo) {
         send("setoption name UCI_LimitStrength value true");
         send("setoption name UCI_Elo value " + c.elo);
+      } else if (c.full) {
+        send("setoption name UCI_LimitStrength value false");
+        send("setoption name Skill Level value 20");
       } else {
         send("setoption name UCI_LimitStrength value false");
         send("setoption name Skill Level value " + c.skill);
       }
       send("position fen " + job.fen);
-      send(c.elo ? "go movetime " + c.ms : "go depth " + c.depth);
+      send(c.elo || c.full ? "go movetime " + c.ms : "go depth " + c.depth);
       job.timer = setTimeout(() => {
         if (cur === job) { job.cancelled = true; send("stop"); job.fail(); }
       }, 12000);
@@ -285,6 +300,14 @@
   }
 
   function posKey(g) { const f = g.toFen().split(" "); return f[0] + " " + f[1] + " " + f[2]; }
+  let ovTimer = 0;
+  function openOverlay() { clearTimeout(ovTimer); overlay.classList.remove("closing"); overlay.classList.add("show"); }
+  function hideOverlay() {
+    if (!overlay.classList.contains("show")) return;
+    overlay.classList.add("closing");
+    clearTimeout(ovTimer);
+    ovTimer = setTimeout(() => overlay.classList.remove("show", "closing"), 170);
+  }
   function resetHistory() { plies = []; snaps = [game.toFen()]; keys = [posKey(game)]; viewPly = 0; viewCache = null; }
   function isLive() { return viewPly === plies.length; }
   function viewState() {
@@ -347,6 +370,11 @@
       wPts += bMiss * VAL[t]; bPts += wMiss * VAL[t];
     }
     const diff = wPts - bPts;
+    if (mode === "local") {
+      fillCard(topCard, { nm: "Black", cap: blackCapStr, adv: advStr(-diff), white: false, av: "bk" }, isTurn(false));
+      fillCard(botCard, { nm: "White", cap: whiteCapStr, adv: advStr(diff), white: true, av: "wk" }, isTurn(true));
+      return;
+    }
     const name = ROSTER[botIndex][0] + " · " + ROSTER[botIndex][1];
     const human = { nm: "You", cap: humanWhite ? whiteCapStr : blackCapStr, adv: advStr(humanWhite ? diff : -diff), white: humanWhite, av: humanWhite ? "wk" : "bk" };
     const bot = { nm: name, cap: humanWhite ? blackCapStr : whiteCapStr, adv: advStr(humanWhite ? -diff : diff), white: !humanWhite, av: BOT_ART[botIndex] };
@@ -365,9 +393,11 @@
 
   function humanToMove() {
     if (mode === "teach") return !teachBusy && game.wtm;
+    if (mode === "local") return !gameOver && isLive();
     return !gameOver && !thinking && isLive() && game.wtm === humanWhite;
   }
 
+  function own(white) { return mode === "local" ? white === game.wtm : white === humanWhite; }
   function onSquareClick(s) {
     if (!humanToMove()) return;
     const p = game.sq[s];
@@ -375,7 +405,7 @@
       const targets = legalSel.filter(m => m.to === s);
       if (targets.length > 0) { chooseMove(targets); return; }
     }
-    if (p !== 0 && (p > 0) === humanWhite) {
+    if (p !== 0 && own(p > 0)) {
       selected = s;
       legalSel = E.generateLegal(game).filter(m => m.from === s);
       renderHighlights();
@@ -385,7 +415,7 @@
   function chooseMove(targets) {
     if (mode === "teach") { applyTeach(targets.find(t => t.promo === 5) || targets[0]); return; }
     if (targets.length === 1) { applyHuman(targets[0]); return; }
-    showPromo(targets[0].to > targets[0].from ? humanWhite : humanWhite, promo => {
+    showPromo(game.wtm, promo => {
       const m = targets.find(t => t.promo === promo) || targets[0];
       applyHuman(m);
     });
@@ -396,7 +426,7 @@
     selected = -1; legalSel = [];
     render();
     const g0 = gen;
-    if (!checkEnd()) setTimeout(() => botTurn(g0), 220);
+    if (!checkEnd() && mode !== "local") setTimeout(() => botTurn(g0), 220);
   }
 
   function pushMove(m) {
@@ -418,7 +448,7 @@
     else if (m.flag === E.FLAG.Promotion) Sound.promote();
     else if (m.flag === E.FLAG.CastleKing || m.flag === E.FLAG.CastleQueen) Sound.castle();
     else if (took) Sound.capture();
-    else Sound.move(wasWhite === humanWhite);
+    else Sound.move(mode === "local" || wasWhite === humanWhite);
   }
 
   function dropEl(el) {
@@ -539,12 +569,16 @@
     const st = E.status(game);
     if (thinking) setStatus(ROSTER[botIndex][0] + " is thinking…");
     else if (st === E.RESULT.Check) setStatus("Check!", true);
-    else setStatus(game.wtm === humanWhite ? "Your move." : "");
+    else setStatus(turnText());
+  }
+  function turnText() {
+    if (mode === "local") return game.wtm ? "White to move." : "Black to move.";
+    return game.wtm === humanWhite ? "Your move." : "";
   }
   function undo() {
     if (thinking) return;
-    const n = game.wtm === humanWhite ? 2 : 1;
-    const min = humanWhite ? 0 : 1;
+    const n = mode === "local" ? 1 : (game.wtm === humanWhite ? 2 : 1);
+    const min = mode === "local" ? 0 : (humanWhite ? 0 : 1);
     if (plies.length - n < min) return;
     gen++;
     reqId++;
@@ -554,7 +588,7 @@
     viewPly = plies.length; viewCache = null;
     gameOver = false; resultTag = "*";
     selected = -1; legalSel = [];
-    overlay.classList.remove("show");
+    hideOverlay();
     rebuildMoves();
     render();
     liveStatus();
@@ -571,6 +605,7 @@
       gameOver = true;
       const winner = game.wtm ? "Black" : "White";
       resultTag = winner === "White" ? "1-0" : "0-1";
+      if (mode === "local") { endScreen("Checkmate", winner + " wins by checkmate.", "win"); return true; }
       const youWon = (winner === "White") === humanWhite;
       settle(youWon ? "w" : "l");
       endScreen(youWon ? "You win!" : "Checkmate", winner + " wins by checkmate.", youWon ? "win" : "lose");
@@ -580,7 +615,7 @@
     if (st === E.RESULT.DrawFifty) { gameOver = true; resultTag = "1/2-1/2"; settle("d"); endScreen("Draw", "Fifty-move rule.", "draw"); return true; }
     if (st === E.RESULT.DrawMaterial) { gameOver = true; resultTag = "1/2-1/2"; settle("d"); endScreen("Draw", "Insufficient material.", "draw"); return true; }
     if (st === E.RESULT.Check) setStatus("Check!", true);
-    else setStatus(game.wtm === humanWhite ? "Your move." : "");
+    else setStatus(turnText());
     return false;
   }
   function setStatus(t, bold) { statusEl.textContent = t; statusEl.classList.toggle("b", !!bold); }
@@ -600,10 +635,10 @@
       "<button class='btn' id='again'>Rematch</button>" +
       "<button class='btn ghost' id='toMenu'>Menu</button>" +
       "<button class='btn ghost' id='close'>Review game</button></div>";
-    overlay.classList.add("show");
-    document.getElementById("again").onclick = () => { overlay.classList.remove("show"); newGame(); };
+    openOverlay();
+    document.getElementById("again").onclick = () => { hideOverlay(); newGame(); };
     document.getElementById("toMenu").onclick = showBots;
-    document.getElementById("close").onclick = () => overlay.classList.remove("show");
+    document.getElementById("close").onclick = () => hideOverlay();
     if (rw) setTimeout(() => Fx.countUp(document.getElementById("rw"), rw, 700), 350);
     if (kind === "win") setTimeout(() => Fx.confetti(window.innerWidth / 2, window.innerHeight / 3, 110), 300);
   }
@@ -613,15 +648,15 @@
     const row = overlay.querySelector(".promo");
     [5, 4, 3, 2].forEach(t => {
       const b = document.createElement("button");
-      b.style.backgroundImage = "url('" + (ART[(humanWhite ? "w" : "b") + GLYPH[t][1]] || "") + "')";
-      b.onclick = () => { overlay.classList.remove("show"); cb(t); };
+      b.style.backgroundImage = "url('" + (ART[(white ? "w" : "b") + GLYPH[t][1]] || "") + "')";
+      b.onclick = () => { hideOverlay(); cb(t); };
       row.appendChild(b);
     });
-    overlay.classList.add("show");
+    openOverlay();
   }
 
   function newGame() {
-    humanWhite = sideChoice === "w" ? true : sideChoice === "b" ? false : Math.random() < 0.5;
+    humanWhite = mode === "local" || sideChoice === "w" ? true : sideChoice === "b" ? false : Math.random() < 0.5;
     flip = !humanWhite;
     game = E.startPosition();
     gen++;
@@ -629,19 +664,18 @@
     SF.cancel();
     resultTag = "*";
     recorded = false;
-    mode = "game";
-    Save.startGame();
+    if (mode !== "local") { mode = "game"; Save.startGame(); }
     resetHistory();
     for (const k in pieceEls) { pieceEls[k].remove(); delete pieceEls[k]; }
     selected = -1; legalSel = []; gameOver = false; thinking = false;
-    overlay.classList.remove("show");
+    hideOverlay();
     movesEl.querySelector("tbody").innerHTML = "";
     buildSquares();
     render();
-    setStatus(humanWhite ? "Your move." : "");
+    setStatus(mode === "local" ? "White to move." : humanWhite ? "Your move." : "");
     Sound.start();
     const g0 = gen;
-    if (!humanWhite) setTimeout(() => botTurn(g0), 300);
+    if (!humanWhite && mode !== "local") setTimeout(() => botTurn(g0), 300);
   }
 
   let dragEl = null, dragFrom = -1, dragMoved = false;
@@ -649,7 +683,7 @@
     if (!humanToMove()) return;
     const s = squareAt(e.clientX, e.clientY);
     const p = game.sq[s];
-    if (p !== 0 && (p > 0) === humanWhite) {
+    if (p !== 0 && own(p > 0)) {
       onSquareClick(s);
       dragEl = pieceEls[s]; dragFrom = s; dragMoved = false;
       if (dragEl) { dragEl.classList.add("drag"); moveDragTo(e.clientX, e.clientY); boardEl.setPointerCapture(e.pointerId); }
@@ -715,9 +749,10 @@
   window.addEventListener("unhandledrejection", e => setStatus("Error: " + (e.reason && e.reason.message ? e.reason.message : e.reason), true));
   document.getElementById("resignBtn").onclick = () => {
     if (gameOver) return; gameOver = true;
-    resultTag = humanWhite ? "0-1" : "1-0";
+    const loserWhite = mode === "local" ? game.wtm : humanWhite;
+    resultTag = loserWhite ? "0-1" : "1-0";
     settle("l");
-    endScreen("Resigned", (humanWhite ? "White" : "Black") + " resigned.", "lose");
+    endScreen("Resigned", (loserWhite ? "White" : "Black") + " resigned.", mode === "local" ? "win" : "lose");
   };
 
   function pgnText() {
@@ -725,7 +760,8 @@
     const pad = n => (n < 10 ? "0" : "") + n;
     const bot = ROSTER[botIndex][0];
     let out = '[Event "Illegal Chess"]\n[Site "temmiemanz.github.io/Illegal_Chess"]\n[Date "' + d.getFullYear() + "." + pad(d.getMonth() + 1) + "." + pad(d.getDate()) + '"]\n';
-    out += '[White "' + (humanWhite ? "You" : bot) + '"]\n[Black "' + (humanWhite ? bot : "You") + '"]\n[Result "' + resultTag + '"]\n\n';
+    const wn = mode === "local" ? "White" : humanWhite ? "You" : bot, bn = mode === "local" ? "Black" : humanWhite ? bot : "You";
+    out += '[White "' + wn + '"]\n[Black "' + bn + '"]\n[Result "' + resultTag + '"]\n\n';
     let line = "";
     plies.forEach((pl, i) => { if (i % 2 === 0) line += (i / 2 + 1) + ". "; line += pl.san + " "; });
     return out + line + resultTag + "\n";
@@ -742,29 +778,15 @@
     }
   }
 
-  function tierOf(elo) {
-    return elo < 700 ? "Beginner" : elo < 1300 ? "Casual" : elo < 1800 ? "Club" : elo < 2400 ? "Expert" : "Master";
-  }
-  function buildBotGrid() {
-    const grid = document.getElementById("botGrid");
-    grid.innerHTML = "";
-    ROSTER.forEach((b, i) => {
-      const c = document.createElement("button");
-      c.className = "bot";
-      c.innerHTML = "<span class='disc" + (BOT_ART[i][0] === "b" ? " lt" : "") + "'><img alt='' src='" + (ART[BOT_ART[i]] || "") + "'></span>" +
-        "<span class='bn'>" + b[0] + "</span><span class='be'>" + b[1] + "</span><span class='bt'>" + tierOf(b[1]) + "</span>";
-      c.onclick = () => startGame(i);
-      grid.appendChild(c);
-    });
-  }
-  const SCREENS = { bots: "screenBots", learn: "screenLearn", quests: "screenQuests", account: "screenAccount", play: "screenPlay" };
+  const SCREENS = { bots: "screenBots", online: "screenOnline", learn: "screenLearn", quests: "screenQuests", shop: "screenShop", inventory: "screenInventory", account: "screenAccount", play: "screenPlay" };
   let curScreen = "bots";
   let switching = false;
+  let tickTimer = 0;
   function syncNav() {
     document.querySelectorAll(".nav[data-screen]").forEach(b => {
       const on = b.dataset.screen === curScreen;
       b.classList.toggle("on", on);
-      if (on) { const rail = b.closest(".rail"); if (rail && rail.scrollWidth > rail.clientWidth) rail.scrollTo({ left: b.offsetLeft - rail.clientWidth / 2 + b.offsetWidth / 2, behavior: "smooth" }); }
+      if (on) { const nl = b.parentElement; if (nl.scrollWidth > nl.clientWidth) nl.scrollTo({ left: b.offsetLeft - nl.clientWidth / 2 + b.offsetWidth / 2, behavior: "smooth" }); }
     });
   }
   function go(name, after) {
@@ -772,6 +794,8 @@
     switching = true;
     const from = document.getElementById(SCREENS[curScreen]);
     const to = document.getElementById(SCREENS[name]);
+    document.body.classList.toggle("playing", name === "play");
+    clearInterval(tickTimer);
     from.classList.remove("in");
     from.classList.add("out");
     setTimeout(() => {
@@ -779,13 +803,10 @@
       from.classList.remove("out");
       if (name !== "play") { mode = "game"; document.getElementById("screenPlay").classList.remove("teach"); }
       curScreen = name;
-      if (name === "learn") buildLearn();
-      if (name === "quests") renderQuests();
-      if (name === "account") renderAccount();
+      if (ENTER[name]) ENTER[name]();
       to.classList.remove("hide");
       void to.offsetWidth;
       to.classList.add("in");
-      document.body.classList.toggle("playing", name === "play");
       syncNav();
       switching = false;
       if (after) after();
@@ -793,7 +814,7 @@
   }
   function showBots() {
     gen++; reqId++; SF.cancel(); thinking = false;
-    overlay.classList.remove("show");
+    hideOverlay();
     go("bots");
   }
   function startGame(i) {
@@ -802,20 +823,81 @@
     document.getElementById("screenPlay").classList.remove("teach");
     go("play", newGame);
   }
+  function startLocal() {
+    mode = "local";
+    document.getElementById("screenPlay").classList.remove("teach");
+    go("play", newGame);
+  }
 
   function discHtml(art) {
     return "<span class='disc" + (art[0] === "b" ? " lt" : "") + "'><img alt='' src='" + (ART[art] || "") + "'></span>";
   }
+  function fmtTime(ms) {
+    const t = Math.max(0, Math.floor(ms / 1000));
+    const p = n => (n < 10 ? "0" : "") + n;
+    return p(Math.floor(t / 3600)) + ":" + p(Math.floor(t / 60) % 60) + ":" + p(t % 60);
+  }
+  function tile(big, small, id) {
+    return "<div class='tile'><b" + (id ? " id='" + id + "'" : "") + ">" + big + "</b><span>" + small + "</span></div>";
+  }
+  function fillBars(host, quiet) {
+    const els = host.querySelectorAll("[data-w]");
+    if (quiet) { els.forEach(e => { e.style.width = e.dataset.w + "%"; }); return; }
+    requestAnimationFrame(() => requestAnimationFrame(() => els.forEach(e => { e.style.width = e.dataset.w + "%"; })));
+  }
+  function themeById(id) { return Save.themes.find(t => t.id === id) || Save.themes[0]; }
+  function titleById(id) { return Save.titles.find(t => t.id === id) || null; }
+  function prevHtml(t, big) {
+    return "<span class='prev" + (big ? " big" : "") + "' style='--l:" + t.light + ";--d:" + t.dark + "'></span>";
+  }
+  function applyTheme() {
+    const t = themeById(Save.data().eq.theme);
+    document.documentElement.style.setProperty("--light", t.light);
+    document.documentElement.style.setProperty("--dark", t.dark);
+  }
+
+  function buildBotGrid() {
+    const host = document.getElementById("botGrid");
+    const rec = Save.data().stats.bots;
+    host.innerHTML = "";
+    let n = 0;
+    TIERS.forEach(t => {
+      const lo = ROSTER[t.from][1], hi = ROSTER[t.to][1];
+      const sec = document.createElement("div");
+      sec.className = "tier " + t.cls;
+      sec.innerHTML = "<div class='thead'><b>" + t.name + "</b><span>" + lo + (hi !== lo ? " to " + hi : "") + "</span></div><div class='botgrid stagger'></div>";
+      const grid = sec.querySelector(".botgrid");
+      for (let i = t.from; i <= t.to; i++) {
+        const b = ROSTER[i];
+        const beaten = rec[i] && rec[i].w > 0;
+        const c = document.createElement("button");
+        c.className = "bot" + (beaten ? " done" : "");
+        c.style.setProperty("--i", n++);
+        c.innerHTML = discHtml(BOT_ART[i]) + "<span class='bn'>" + b[0] + "</span><span class='be'>" + b[1] + "</span><span class='bt'>" + (beaten ? "Beaten" : t.name) + "</span>";
+        c.onclick = () => startGame(i);
+        grid.appendChild(c);
+      }
+      host.appendChild(sec);
+    });
+  }
+
   function buildLearn() {
     const grid = document.getElementById("learnGrid");
+    const head = document.getElementById("learnHead");
     grid.innerHTML = "";
     const done = Save.data().lessons;
+    const n = LESSONS.filter(L => done[L.name]).length;
+    const next = LESSONS.find(L => !done[L.name]);
+    head.innerHTML = "<div class='sb'><b>" + n + " / " + LESSONS.length + "</b><span>lessons done</span></div>" +
+      "<div class='sbar'><i data-w='" + Math.round(100 * n / LESSONS.length) + "'></i></div>" +
+      "<div class='sb'><b>" + (next ? next.name : "All done") + "</b><span>" + (next ? "up next" : "great work") + "</span></div>";
+    fillBars(head, false);
     LESSONS.forEach((L, i) => {
       const c = document.createElement("button");
       c.className = "bot" + (done[L.name] ? " done" : "");
       c.style.setProperty("--i", i);
       c.innerHTML = discHtml(L.art) + "<span class='bn'>" + L.name + "</span><span class='be'>" + L.steps.length + " steps</span>" +
-        "<span class='bt" + (done[L.name] ? " chk" : "") + "'>" + (done[L.name] ? "Completed" : "New") + "</span>";
+        "<span class='bt'>" + (done[L.name] ? "Completed" : "New") + "</span>";
       c.onclick = () => startLesson(i);
       grid.appendChild(c);
     });
@@ -881,41 +963,54 @@
     go("learn");
   }
 
-  function renderQuests() {
-    const list = document.getElementById("questList");
-    list.innerHTML = "";
-    const bars = [];
-    Save.quests().forEach((q, i) => {
-      const done = q.p >= q.goal;
-      const row = document.createElement("div");
-      row.className = "quest" + (done ? " done" : "");
-      row.style.setProperty("--i", i);
-      row.innerHTML = "<div class='qt'>" + q.text + "<span class='qr'><span class='coin'></span>" + q.reward + "</span></div>" +
-        "<button class='claim'" + (done && !q.claimed ? "" : " disabled") + ">" + (q.claimed ? "Claimed" : done ? "Claim" : q.p + " / " + q.goal) + "</button>" +
-        "<div class='bar'><i></i></div>";
-      const fill = row.querySelector(".bar i");
-      bars.push([fill, Math.round(100 * q.p / q.goal)]);
-      row.querySelector(".claim").onclick = e => {
-        const got = Save.claim(q.id);
-        if (!got) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        Sound.achievement();
-        Fx.confetti(r.left + r.width / 2, r.top, 60);
-        Fx.toast("+" + got + " coins");
-        renderQuests();
-      };
-      list.appendChild(row);
-    });
-    requestAnimationFrame(() => requestAnimationFrame(() => bars.forEach(b => { b[0].style.width = b[1] + "%"; })));
+  function questHtml(q, i) {
+    const done = q.p >= q.goal;
+    const lbl = q.claimed ? "Claimed" : done ? "Claim" : q.p + " / " + q.goal;
+    return "<div class='quest" + (done ? " done" : "") + "' style='--i:" + i + "'><div class='qt'>" + q.text + "<span class='qr'><span class='coin'></span>" + q.reward + "</span></div>" +
+      "<button class='claim' data-id='" + q.id + "'" + (done && !q.claimed ? "" : " disabled") + ">" + lbl + "</button>" +
+      "<div class='bar'><i data-w='" + Math.round(100 * q.p / q.goal) + "'></i></div></div>";
+  }
+  function renderQuests(quiet) {
+    const host = document.getElementById("questBody");
+    const dq = Save.daily(), wq = Save.weekly(), ach = Save.achList();
+    const doneN = dq.filter(q => q.p >= q.goal).length;
+    const got = ach.filter(a => a.got).length;
+    host.className = quiet === true ? "quiet" : "";
+    host.innerHTML =
+      "<div class='strip3 stagger'>" +
+        tile(Save.data().streak.n, "day streak") + tile(doneN + " / " + dq.length, "daily quests done") +
+        tile(fmtTime(Save.msToReset()), "until daily reset", "qReset") + tile(got + " / " + ach.length, "achievements") +
+      "</div>" +
+      "<div class='qcols'>" +
+        "<section><h3 class='sub2'>Daily quests</h3><div class='qlist stagger'>" + dq.map(questHtml).join("") + "</div></section>" +
+        "<section><h3 class='sub2'>Weekly quests</h3><div class='qlist stagger'>" + wq.map(questHtml).join("") + "</div></section>" +
+      "</div>" +
+      "<h3 class='sub2'>Achievements</h3>" +
+      "<div class='achgrid stagger'>" + ach.map((a, i) =>
+        "<div class='ach" + (a.got ? " got" : "") + "' style='--i:" + i + "'><span class='abadge'></span><div><b>" + a.name + "</b><span>" + a.desc + "</span></div><i>" + (a.got ? "Unlocked" : "Locked") + "</i></div>").join("") +
+      "</div>";
+    fillBars(host, quiet === true);
+    clearInterval(tickTimer);
+    tickTimer = setInterval(() => {
+      const el = document.getElementById("qReset");
+      if (!el || curScreen !== "quests") return;
+      const ms = Save.msToReset();
+      el.textContent = fmtTime(ms);
+    }, 1000);
   }
 
   function renderAccount() {
     const d = Save.data(), s = d.stats;
     const fin = s.wins + s.losses + s.draws;
     const lessonsDone = LESSONS.filter(L => d.lessons[L.name]).length;
+    const ttl = titleById(d.eq.title);
+    document.getElementById("profile").innerHTML =
+      "<div class='pf'>" + discHtml("wk") + "<div class='pfn'><b>Player</b><span>" + (ttl ? ttl.name : "No title yet") + "</span></div>" +
+      "<div class='pfr'>" + prevHtml(themeById(d.eq.theme)) + "<div><span>Board</span><b>" + themeById(d.eq.theme).name + "</b></div></div></div>";
     const items = [
       [d.coins, "Coins", ""], [s.games, "Games played", ""], [s.wins, "Wins", ""],
-      [fin ? Math.round(100 * s.wins / fin) : 0, "Win rate", "%"], [lessonsDone, "Lessons done (of " + LESSONS.length + ")", ""]
+      [fin ? Math.round(100 * s.wins / fin) : 0, "Win rate", "%"], [lessonsDone, "Lessons done (of " + LESSONS.length + ")", ""],
+      [d.streak.n, "Day streak", ""], [s.best >= 0 ? ROSTER[s.best][1] : 0, "Strongest bot beaten", ""]
     ];
     const tiles = document.getElementById("tiles");
     tiles.innerHTML = "";
@@ -936,31 +1031,80 @@
       const row = document.createElement("div");
       row.className = "rec";
       row.style.setProperty("--i", i);
-      row.innerHTML = discHtml(BOT_ART[i]).replace("class='disc", "class='disc") + "<span class='rn'>" + b[0] + "</span>" +
+      row.innerHTML = discHtml(BOT_ART[i]) + "<span class='rn'>" + b[0] + "<em>" + b[1] + "</em></span>" +
         "<span class='rb'><i class='w'></i><i class='d'></i><i class='l'></i></span><span class='rs'>" + r.w + "W " + r.d + "D " + r.l + "L</span>";
-      const f = row.querySelectorAll(".rb i");
-      bars.push([f, tot ? [100 * r.w / tot, 100 * r.d / tot, 100 * r.l / tot] : [0, 0, 0]]);
+      bars.push([row.querySelectorAll(".rb i"), tot ? [100 * r.w / tot, 100 * r.d / tot, 100 * r.l / tot] : [0, 0, 0]]);
       recs.appendChild(row);
     });
     requestAnimationFrame(() => requestAnimationFrame(() => bars.forEach(b => b[0].forEach((el, k) => { el.style.width = b[1][k] + "%"; }))));
   }
 
-  function tierOf(elo) {
-    return elo < 700 ? "Beginner" : elo < 1300 ? "Casual" : elo < 1800 ? "Club" : elo < 2400 ? "Expert" : "Master";
+  function shopCard(kind, it, i) {
+    const owned = Save.has(kind, it.id);
+    const can = Save.data().coins >= it.price;
+    const art = kind === "theme" ? prevHtml(it) : "<span class='chip'>" + it.name + "</span>";
+    return "<div class='item" + (owned ? " owned" : "") + "' style='--i:" + i + "'>" + art + (kind === "theme" ? "<b>" + it.name + "</b>" : "") +
+      "<button class='btn" + (owned || !can ? " ghost" : "") + "' data-buy='" + kind + ":" + it.id + "'" + (owned ? " disabled" : "") + ">" +
+      (owned ? "Owned" : "<span class='coin'></span>" + it.price) + "</button></div>";
   }
-  function buildBotGrid() {
-    const grid = document.getElementById("botGrid");
-    grid.innerHTML = "";
-    ROSTER.forEach((b, i) => {
-      const c = document.createElement("button");
-      c.className = "bot";
-      c.style.setProperty("--i", i);
-      c.innerHTML = discHtml(BOT_ART[i]) +
-        "<span class='bn'>" + b[0] + "</span><span class='be'>" + b[1] + "</span><span class='bt'>" + tierOf(b[1]) + "</span>";
-      c.onclick = () => startGame(i);
-      grid.appendChild(c);
-    });
+  function renderShop(quiet) {
+    const host = document.getElementById("shopBody");
+    host.className = quiet === true ? "quiet" : "";
+    const can = Save.data().coins >= Save.boxPrice;
+    host.innerHTML =
+      "<div class='boxhero stagger'><div class='boxart'><i></i></div><div class='boxtxt'><h3>Basic Box</h3><p>Open it for a random board or title you do not own yet.</p></div>" +
+      "<button class='btn" + (can ? "" : " ghost") + "' id='boxBtn'>Open <span class='coin'></span>" + Save.boxPrice + "</button></div>" +
+      "<h3 class='sub2'>Board themes</h3><div class='shopgrid stagger'>" + Save.themes.filter(t => t.price > 0).map((t, i) => shopCard("theme", t, i)).join("") + "</div>" +
+      "<h3 class='sub2'>Titles</h3><div class='shopgrid stagger'>" + Save.titles.map((t, i) => shopCard("title", t, i)).join("") + "</div>";
   }
+  function itemInfo(r) {
+    if (r.kind === "theme") { const t = themeById(r.id); return { html: prevHtml(t, true), name: t.name + " board", sub: "New board unlocked. Equip it in Inventory." }; }
+    if (r.kind === "title") { const t = titleById(r.id); return { html: "<span class='chip big'>" + t.name + "</span>", name: t.name, sub: "New title unlocked. Equip it in Inventory." }; }
+    return { html: "<span class='coin big'></span>", name: "+400 coins", sub: "You own everything, so here is a refund." };
+  }
+  function openBox() {
+    if (Save.data().coins < Save.boxPrice) { Sound.incorrect(); Fx.toast("You need " + Save.boxPrice + " coins"); return; }
+    const res = Save.openBox();
+    overlay.innerHTML = "<div class='modal boxm'><div class='boxart big shaking'><i></i></div><h3>Opening</h3><p>&nbsp;</p></div>";
+    openOverlay();
+    Sound.notify();
+    setTimeout(() => {
+      const t = itemInfo(res);
+      overlay.innerHTML = "<div class='modal boxm'><div class='reveal'>" + t.html + "</div><h3>" + t.name + "</h3><p>" + t.sub + "</p><button class='btn' id='boxOk'>Nice</button></div>";
+      Sound.achievement();
+      Fx.confetti(window.innerWidth / 2, window.innerHeight / 2, 120);
+      document.getElementById("boxOk").onclick = () => { hideOverlay(); renderShop(true); };
+    }, 1300);
+  }
+
+  function renderInventory(quiet) {
+    const host = document.getElementById("invBody");
+    const d = Save.data();
+    host.className = quiet === true ? "quiet" : "";
+    const th = Save.themes.filter(t => Save.has("theme", t.id));
+    const ti = Save.titles.filter(t => Save.has("title", t.id));
+    const cur = themeById(d.eq.theme), ct = titleById(d.eq.title);
+    const locked = ["Glider", "Squire", "Monk", "Jouster", "Infiltrator"];
+    host.innerHTML =
+      "<div class='strip3 stagger'><div class='eqbox'>" + prevHtml(cur, true) + "<div><span>Board</span><b>" + cur.name + "</b></div></div>" +
+      "<div class='eqbox'><span class='chip'>" + (ct ? ct.name : "No title") + "</span><div><span>Title</span><b>" + (ct ? "Equipped" : "None equipped") + "</b></div></div></div>" +
+      "<h3 class='sub2'>Board themes</h3><div class='shopgrid stagger'>" + th.map((t, i) =>
+        "<div class='item" + (t.id === cur.id ? " owned" : "") + "' style='--i:" + i + "'>" + prevHtml(t) + "<b>" + t.name + "</b><button class='btn" + (t.id === cur.id ? " ghost" : "") + "' data-eq='theme:" + t.id + "'" + (t.id === cur.id ? " disabled" : "") + ">" + (t.id === cur.id ? "Equipped" : "Equip") + "</button></div>").join("") + "</div>" +
+      "<h3 class='sub2'>Titles</h3><div class='shopgrid stagger'>" + (ti.length ? ti.map((t, i) =>
+        "<div class='item" + (t.id === d.eq.title ? " owned" : "") + "' style='--i:" + i + "'><span class='chip'>" + t.name + "</span><button class='btn" + (t.id === d.eq.title ? " ghost" : "") + "' data-eq='title:" + (t.id === d.eq.title ? "" : t.id) + "'>" + (t.id === d.eq.title ? "Unequip" : "Equip") + "</button></div>").join("") :
+        "<div class='item empty'><span class='chip'>No titles yet</span><button class='btn' data-go='shop'>Visit the Shop</button></div>") + "</div>" +
+      "<h3 class='sub2'>Variant pieces</h3><div class='shopgrid stagger'>" + locked.map((n, i) =>
+        "<div class='item lock' style='--i:" + i + "'><span class='qm'>?</span><b>" + n + "</b><span class='lk'>Coming soon</span></div>").join("") + "</div>";
+  }
+
+  function renderOnline() {
+    document.getElementById("onlineBody").innerHTML =
+      "<div class='oc' style='--i:0'><div class='oart duo'>" + discHtml("wk") + discHtml("bk") + "</div><h3>Pass and play</h3><p>Two people, one screen. Take turns on the same board.</p><button class='btn' id='localBtn'>Start a game</button></div>" +
+      "<div class='oc' style='--i:1'><div class='oart rings'><i></i><i></i><i></i><b></b></div><h3>Quick match</h3><p>Get paired with a player at your level. Coming soon.</p><button class='btn ghost' disabled>Coming soon</button></div>" +
+      "<div class='oc' style='--i:2'><div class='oart link'><i></i><i></i></div><h3>Play a friend</h3><p>Share a link and play across the world. Coming soon.</p><button class='btn ghost' disabled>Coming soon</button></div>";
+  }
+
+  const ENTER = { bots: buildBotGrid, online: renderOnline, learn: buildLearn, quests: renderQuests, shop: renderShop, inventory: renderInventory, account: renderAccount };
 
   document.querySelectorAll(".nav[data-screen]").forEach(b => { b.onclick = () => go(b.dataset.screen); });
   document.getElementById("teachBack").onclick = () => go("learn");
@@ -974,23 +1118,67 @@
   document.getElementById("resetBtn").onclick = () => {
     overlay.innerHTML = "<div class='modal'><h3>Reset progress?</h3><p>Coins, stats, lessons and quests will be erased.</p>" +
       "<button class='btn' id='rsYes'>Reset</button><button class='btn ghost' id='rsNo'>Cancel</button></div>";
-    overlay.classList.add("show");
-    document.getElementById("rsNo").onclick = () => overlay.classList.remove("show");
-    document.getElementById("rsYes").onclick = () => { Save.reset(); overlay.classList.remove("show"); renderAccount(); Fx.toast("Progress reset"); };
+    openOverlay();
+    document.getElementById("rsNo").onclick = () => hideOverlay();
+    document.getElementById("rsYes").onclick = () => { Save.reset(); hideOverlay(); renderAccount(); Fx.toast("Progress reset"); };
   };
   document.addEventListener("pointerdown", e => {
     const t = e.target.closest ? e.target.closest(".btn,.nav,.bot,.claim,.seg button") : null;
     if (t && !t.disabled) Sound.click();
   });
   const coinNum = document.getElementById("coinNum");
-  coinNum.textContent = Save.data().coins;
-  coinNum.dataset.v = Save.data().coins;
+  let lastCoins = Save.data().coins;
+  coinNum.textContent = lastCoins;
+  coinNum.dataset.v = lastCoins;
+  applyTheme();
   Save.onChange(() => {
-    Fx.countUp(coinNum, Save.data().coins, 600);
+    applyTheme();
+    const c = Save.data().coins;
+    if (c === lastCoins) return;
+    lastCoins = c;
+    Fx.countUp(coinNum, c, 600);
     const pill = document.getElementById("coinPill");
     pill.classList.remove("pop"); void pill.offsetWidth; pill.classList.add("pop");
   });
-  Save.onQuestDone(q => { Fx.toast("Quest complete: " + q.text); Sound.notify(); });
+  Save.onQuestDone(q => { Fx.toast("Quest complete: " + q.text); setTimeout(() => Sound.notify(), 300); });
+  Save.onAchieve(a => { Fx.toast("Achievement: " + a.name); setTimeout(() => Sound.achievement(), 700); });
+  document.getElementById("questBody").addEventListener("click", e => {
+    const b = e.target.closest(".claim");
+    if (!b || b.disabled) return;
+    const got = Save.claim(b.dataset.id);
+    if (!got) return;
+    const r = b.getBoundingClientRect();
+    Sound.achievement();
+    Fx.confetti(r.left + r.width / 2, r.top, 50);
+    Fx.toast("+" + got + " coins");
+    renderQuests(true);
+  });
+  document.getElementById("shopBody").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.id === "boxBtn") { openBox(); return; }
+    if (!b.dataset.buy) return;
+    const parts = b.dataset.buy.split(":");
+    if (Save.buy(parts[0], parts[1])) {
+      Sound.correct();
+      Fx.confetti(e.clientX, e.clientY, 30);
+      Fx.toast("Bought!");
+      renderShop(true);
+    } else { Sound.incorrect(); Fx.toast("Not enough coins"); }
+  });
+  document.getElementById("invBody").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.dataset.go) { go(b.dataset.go); return; }
+    if (!b.dataset.eq) return;
+    const parts = b.dataset.eq.split(":");
+    Save.equip(parts[0], parts[1]);
+    Sound.correct();
+    renderInventory(true);
+  });
+  document.getElementById("onlineBody").addEventListener("click", e => {
+    if (e.target.closest("#localBtn")) startLocal();
+  });
   initWorker();
   SF.init();
   buildBotGrid();

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Illegal Chess</title>
-<link rel="stylesheet" href="css/style.css?v=8">
+<link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body>
 <div class="shell">
@@ -13,16 +13,16 @@
       <div class="logo">&#9822;</div>
       <div>
         <h1>ILLEGAL <b>CHESS</b></h1>
-        <div class="tag">v8</div>
+        <div class="tag">v9</div>
       </div>
     </div>
     <div class="navlist">
       <button class="nav on" data-screen="bots">Bots</button>
-      <button class="nav" disabled>Online <i>Soon</i></button>
+      <button class="nav" data-screen="online">Online</button>
       <button class="nav" data-screen="learn">Learn</button>
       <button class="nav" data-screen="quests">Quests</button>
-      <button class="nav" disabled>Shop <i>Soon</i></button>
-      <button class="nav" disabled>Inventory <i>Soon</i></button>
+      <button class="nav" data-screen="shop">Shop</button>
+      <button class="nav" data-screen="inventory">Inventory</button>
       <button class="nav" data-screen="account">Account</button>
     </div>
     <div class="coinpill" id="coinPill"><span class="coin"></span><b id="coinNum">0</b></div>
@@ -37,24 +37,44 @@
         <button data-side="r">Random</button>
         <button data-side="b">Black</button>
       </div>
-      <div class="botgrid stagger" id="botGrid"></div>
+      <div id="botGrid"></div>
+    </section>
+
+    <section class="screen hide" id="screenOnline">
+      <h2 class="ptitle">Online</h2>
+      <p class="psub">Play other people. Matchmaking is on the way.</p>
+      <div class="cards3 stagger" id="onlineBody"></div>
     </section>
 
     <section class="screen hide" id="screenLearn">
       <h2 class="ptitle">Learn</h2>
       <p class="psub">Pick a piece. Each lesson is a few short moves on the board.</p>
+      <div class="strip" id="learnHead"></div>
       <div class="botgrid stagger" id="learnGrid"></div>
     </section>
 
     <section class="screen hide" id="screenQuests">
       <h2 class="ptitle">Quests</h2>
       <p class="psub">Fresh quests every day. Finish them to earn coins.</p>
-      <div class="qlist stagger" id="questList"></div>
+      <div id="questBody"></div>
+    </section>
+
+    <section class="screen hide" id="screenShop">
+      <h2 class="ptitle">Shop</h2>
+      <p class="psub">Spend your coins on boards, titles and boxes.</p>
+      <div id="shopBody"></div>
+    </section>
+
+    <section class="screen hide" id="screenInventory">
+      <h2 class="ptitle">Inventory</h2>
+      <p class="psub">Everything you own. Tap to equip.</p>
+      <div id="invBody"></div>
     </section>
 
     <section class="screen hide" id="screenAccount">
       <h2 class="ptitle">Account</h2>
       <p class="psub">Your progress is saved in this browser.</p>
+      <div class="profile" id="profile"></div>
       <div class="tiles stagger" id="tiles"></div>
       <h3 class="sub2">Record vs bots</h3>
       <div class="recs stagger" id="recs"></div>
@@ -113,13 +133,13 @@
 
 <div class="overlay" id="overlay"></div>
 
-<script src="js/pieces-data.js?v=8"></script>
-<script src="js/engine.js?v=8"></script>
-<script src="js/bot.js?v=8"></script>
-<script src="js/notation.js?v=8"></script>
-<script src="js/save.js?v=8"></script>
-<script src="js/lessons.js?v=8"></script>
-<script src="js/fx.js?v=8"></script>
-<script src="js/app.js?v=8"></script>
+<script src="js/pieces-data.js?v=9"></script>
+<script src="js/engine.js?v=9"></script>
+<script src="js/bot.js?v=9"></script>
+<script src="js/notation.js?v=9"></script>
+<script src="js/save.js?v=9"></script>
+<script src="js/lessons.js?v=9"></script>
+<script src="js/fx.js?v=9"></script>
+<script src="js/app.js?v=9"></script>
 </body>
 </html>

@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Illegal Chess</title>
-<link rel="stylesheet" href="css/style.css?v=10">
+<link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
 <div class="shell">
@@ -13,17 +13,20 @@
       <div class="logo">&#9822;</div>
       <div>
         <h1>ILLEGAL <b>CHESS</b></h1>
-        <div class="tag">v10</div>
+        <div class="tag">v11</div>
       </div>
     </div>
     <div class="navlist">
-      <button class="nav on" data-screen="bots">Bots</button>
-      <button class="nav" data-screen="online">Online</button>
-      <button class="nav" data-screen="learn">Learn</button>
-      <button class="nav" data-screen="quests">Quests</button>
-      <button class="nav" data-screen="shop">Shop</button>
-      <button class="nav" data-screen="inventory">Inventory</button>
-      <button class="nav" data-screen="account">Account</button>
+      <button class="nav on" data-screen="bots"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><path d="M9 14h6M8 21h8M9 21c0-4 1-7 3-7s3 3 3 7"/></svg><span>Bots</span></button>
+      <button class="nav" data-screen="learn"><svg class="ic" viewBox="0 0 24 24"><path d="M3 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H3zM21 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z"/></svg><span>Learn</span></button>
+      <button class="nav" data-screen="quests"><svg class="ic" viewBox="0 0 24 24"><path d="M6 21V4M6 5h12l-2.5 4L18 13H6"/></svg><span>Quests</span></button>
+      <button class="nav" data-screen="shop"><svg class="ic" viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/></svg><span>Shop</span></button>
+      <button class="nav more" id="moreBtn"><svg class="ic" viewBox="0 0 24 24"><circle class="f" cx="5" cy="12" r="1.8"/><circle class="f" cx="12" cy="12" r="1.8"/><circle class="f" cx="19" cy="12" r="1.8"/></svg><span>More</span></button>
+      <div class="moresheet" id="moreSheet">
+        <button class="nav" data-screen="online"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3.5 3.5 14.5 0 18M12 3c-3.5 3.5-3.5 14.5 0 18"/></svg><span>Online</span></button>
+        <button class="nav" data-screen="inventory"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/></svg><span>Inventory</span></button>
+        <button class="nav" data-screen="account"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 5-6 8-6s7 1 8 6"/></svg><span>Account</span></button>
+      </div>
     </div>
     <div class="coinpill" id="coinPill"><span class="coin"></span><b id="coinNum">0</b></div>
   </nav>
@@ -103,22 +106,22 @@
         <div class="side">
           <div class="card gameOnly">
             <h2>Controls</h2>
-            <button class="btn ghost" id="menuBtn" style="margin-top:0">&larr; Menu</button>
-            <div class="row" style="margin-top:12px">
+            <button class="btn ghost" id="menuBtn">&larr; Menu</button>
+            <div class="row3">
               <button class="btn ghost" id="undoBtn">Undo</button>
               <button class="btn ghost" id="resignBtn">Resign</button>
+              <button class="btn ghost" id="muteBtn">Sound: on</button>
             </div>
-            <button class="btn ghost" id="muteBtn" style="margin-top:0">Sound: on</button>
           </div>
 
           <div class="card gameOnly">
             <h2>Game</h2>
             <div class="status" id="status"></div>
-            <div class="moves" id="moves" style="margin-top:10px"><table><tbody></tbody></table></div>
+            <div class="moves" id="moves"><table><tbody></tbody></table></div>
             <div class="voidtag hide" id="voidTag">Voided: no rewards for this game</div>
-            <button class="btn ghost" id="reviewBtn" style="margin-top:10px" disabled>Review moves</button>
+            <button class="btn ghost" id="reviewBtn" disabled>Review moves</button>
             <div class="reviewbox hide" id="reviewBox"></div>
-            <button class="btn ghost" id="pgnBtn" style="margin-top:10px">Copy PGN</button>
+            <button class="btn ghost" id="pgnBtn">Copy PGN</button>
           </div>
 
           <div class="card teachOnly">
@@ -137,13 +140,13 @@
 
 <div class="overlay" id="overlay"></div>
 
-<script src="js/pieces-data.js?v=10"></script>
-<script src="js/engine.js?v=10"></script>
-<script src="js/bot.js?v=10"></script>
-<script src="js/notation.js?v=10"></script>
-<script src="js/save.js?v=10"></script>
-<script src="js/lessons.js?v=10"></script>
-<script src="js/fx.js?v=10"></script>
-<script src="js/app.js?v=10"></script>
+<script src="js/pieces-data.js?v=11"></script>
+<script src="js/engine.js?v=11"></script>
+<script src="js/bot.js?v=11"></script>
+<script src="js/notation.js?v=11"></script>
+<script src="js/save.js?v=11"></script>
+<script src="js/lessons.js?v=11"></script>
+<script src="js/fx.js?v=11"></script>
+<script src="js/app.js?v=11"></script>
 </body>
 </html>

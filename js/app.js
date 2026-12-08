@@ -1011,8 +1011,8 @@
     document.querySelectorAll(".nav[data-screen]").forEach(b => {
       const on = b.dataset.screen === curScreen;
       b.classList.toggle("on", on);
-      if (on) { const nl = b.parentElement; if (nl.scrollWidth > nl.clientWidth) nl.scrollTo({ left: b.offsetLeft - nl.clientWidth / 2 + b.offsetWidth / 2, behavior: "smooth" }); }
     });
+    document.getElementById("moreBtn").classList.toggle("on", ["online", "inventory", "account"].indexOf(curScreen) >= 0);
   }
   function go(name, after) {
     if (switching || name === curScreen) return;
@@ -1062,8 +1062,8 @@
     const p = n => (n < 10 ? "0" : "") + n;
     return p(Math.floor(t / 3600)) + ":" + p(Math.floor(t / 60) % 60) + ":" + p(t % 60);
   }
-  function tile(big, small, id) {
-    return "<div class='tile'><b" + (id ? " id='" + id + "'" : "") + ">" + big + "</b><span>" + small + "</span></div>";
+  function tile(big, small, id, hot) {
+    return "<div class='tile" + (hot ? " hot" : "") + "'><b" + (id ? " id='" + id + "'" : "") + ">" + big + "</b><span>" + small + "</span></div>";
   }
   function fillBars(host, quiet) {
     const els = host.querySelectorAll("[data-w]");
@@ -1226,7 +1226,7 @@
     host.innerHTML =
       "<div class='strip3 stagger'>" +
         tile(Save.data().streak.n, "day streak") + tile(doneN + " / " + dq.length, "daily quests done") +
-        tile(fmtTime(Save.msToReset()), "until daily reset", "qReset") + tile(got + " / " + ach.length, "achievements") +
+        tile(fmtTime(Save.msToReset()), "until daily reset", "qReset", true) + tile(got + " / " + ach.length, "achievements") +
       "</div>" +
       "<div class='qcols'>" +
         "<section><h3 class='sub2'>Daily quests</h3><div class='qlist stagger'>" + dq.map(questHtml).join("") + "</div></section>" +
@@ -1263,7 +1263,7 @@
     tiles.innerHTML = "";
     items.forEach((it, i) => {
       const t = document.createElement("div");
-      t.className = "tile";
+      t.className = i === 0 ? "tile hot" : "tile";
       t.style.setProperty("--i", i);
       t.innerHTML = "<b data-suf='" + it[2] + "'>0</b><span>" + it[1] + "</span>";
       tiles.appendChild(t);
@@ -1353,7 +1353,11 @@
 
   const ENTER = { bots: buildBotGrid, online: renderOnline, learn: buildLearn, quests: renderQuests, shop: renderShop, inventory: renderInventory, account: renderAccount };
 
-  document.querySelectorAll(".nav[data-screen]").forEach(b => { b.onclick = () => go(b.dataset.screen); });
+  const moreBtn = document.getElementById("moreBtn");
+  const moreSheet = document.getElementById("moreSheet");
+  document.querySelectorAll(".nav[data-screen]").forEach(b => { b.onclick = () => { moreSheet.classList.remove("open"); go(b.dataset.screen); }; });
+  moreBtn.onclick = e => { e.stopPropagation(); moreSheet.classList.toggle("open"); };
+  document.addEventListener("pointerdown", e => { if (!moreSheet.contains(e.target) && !moreBtn.contains(e.target)) moreSheet.classList.remove("open"); });
   document.getElementById("teachBack").onclick = () => go("learn");
   document.getElementById("teachNext").onclick = finishLesson;
   document.getElementById("hintBtn").onclick = () => {

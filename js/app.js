@@ -29,39 +29,58 @@
 
   const Sound = (function () {
     const AC = window.AudioContext || window.webkitAudioContext;
-    let ctx = null, muted = false;
+    let ctx = null, muted = false, probed = false;
+    const bufs = {};
     try { muted = localStorage.getItem("ic_mute") === "1"; } catch (e) {}
     function get() {
       if (!AC) return null;
       if (!ctx) ctx = new AC();
       if (ctx.state === "suspended") ctx.resume();
+      if (!probed) { probed = true; loadFiles(); }
       return ctx;
     }
-    function noiseBuf(c, dur) {
+    function loadFiles() {
+      const names = ["move", "capture", "castle", "check", "promote", "start", "win", "lose", "draw"];
+      fetch("sounds/move.mp3").then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+        .then(() => Promise.all(names.map(n => fetch("sounds/" + n + ".mp3").then(r => r.ok ? r.arrayBuffer() : null).then(ab => ab && ctx.decodeAudioData(ab)).then(buf => { if (buf) bufs[n] = buf; }).catch(() => {}))))
+        .catch(() => {});
+    }
+    function playFile(name, vol) {
+      const c = get();
+      if (!c || !bufs[name]) return false;
+      if (muted) return true;
+      const src = c.createBufferSource(), g = c.createGain();
+      src.buffer = bufs[name]; g.gain.value = vol || 1;
+      src.connect(g); g.connect(c.destination); src.start();
+      return true;
+    }
+    function noiseBuf(c, dur, pw) {
       const n = Math.floor(c.sampleRate * dur);
       const b = c.createBuffer(1, n, c.sampleRate);
       const d = b.getChannelData(0);
-      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, pw);
       return b;
     }
-    function thud(at, vol, freq, cut) {
+    function wood(at, vol, pitch) {
       const c = get(); if (!c || muted) return;
       const t = c.currentTime + at;
+      const n = c.createBufferSource(), hp = c.createBiquadFilter(), ng = c.createGain();
+      n.buffer = noiseBuf(c, 0.03, 4);
+      hp.type = "highpass"; hp.frequency.value = 2200;
+      ng.gain.value = vol * 0.8;
+      n.connect(hp); hp.connect(ng); ng.connect(c.destination); n.start(t);
       const o = c.createOscillator(), g = c.createGain();
       o.type = "sine";
-      o.frequency.setValueAtTime(freq, t);
-      o.frequency.exponentialRampToValueAtTime(freq * 0.45, t + 0.09);
+      o.frequency.setValueAtTime(pitch, t);
+      o.frequency.exponentialRampToValueAtTime(pitch * 0.55, t + 0.08);
       g.gain.setValueAtTime(vol, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
-      o.connect(g); g.connect(c.destination);
-      o.start(t); o.stop(t + 0.12);
-      const n = c.createBufferSource(), f = c.createBiquadFilter(), ng = c.createGain();
-      n.buffer = noiseBuf(c, 0.06);
-      f.type = "bandpass"; f.frequency.value = cut; f.Q.value = 0.9;
-      ng.gain.setValueAtTime(vol * 1.4, t);
-      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-      n.connect(f); f.connect(ng); ng.connect(c.destination);
-      n.start(t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.14);
+      const r = c.createBufferSource(), bp = c.createBiquadFilter(), rg = c.createGain();
+      r.buffer = noiseBuf(c, 0.07, 2);
+      bp.type = "bandpass"; bp.frequency.value = pitch * 4.2; bp.Q.value = 6;
+      rg.gain.value = vol * 1.6;
+      r.connect(bp); bp.connect(rg); rg.connect(c.destination); r.start(t);
     }
     function tone(at, freq, dur, vol, type) {
       const c = get(); if (!c || muted) return;
@@ -83,15 +102,75 @@
         try { localStorage.setItem("ic_mute", muted ? "1" : "0"); } catch (e) {}
         return muted;
       },
-      move() { thud(0, 0.35, 190, 1500); },
-      capture() { thud(0, 0.5, 150, 2400); thud(0.07, 0.3, 120, 1800); },
-      castle() { thud(0, 0.35, 190, 1500); thud(0.14, 0.35, 210, 1500); },
-      check() { tone(0, 880, 0.14, 0.12); tone(0.12, 660, 0.2, 0.12); },
-      promote() { [523, 659, 784, 1047].forEach((f, i) => tone(i * 0.08, f, 0.22, 0.12)); },
-      start() { thud(0, 0.3, 200, 1500); thud(0.12, 0.3, 240, 1500); },
-      win() { [523, 659, 784, 1047].forEach((f, i) => tone(i * 0.12, f, 0.35, 0.14)); },
-      lose() { [392, 330, 262, 196].forEach((f, i) => tone(i * 0.16, f, 0.4, 0.14, "sine")); },
-      draw() { tone(0, 440, 0.3, 0.12); tone(0.18, 440, 0.4, 0.12); }
+      move() { if (!playFile("move")) wood(0, 0.5, 250); },
+      capture() { if (!playFile("capture")) { wood(0, 0.7, 200); wood(0.045, 0.45, 160); } },
+      castle() { if (!playFile("castle")) { wood(0, 0.5, 250); wood(0.16, 0.5, 290); } },
+      check() { if (!playFile("check")) { wood(0, 0.55, 230); tone(0.05, 740, 0.22, 0.08, "sine"); } },
+      promote() { if (!playFile("promote")) { wood(0, 0.5, 250); [523, 659, 784, 1047].forEach((f, i) => tone(0.08 + i * 0.07, f, 0.2, 0.09)); } },
+      start() { if (!playFile("start")) { wood(0, 0.45, 240); wood(0.13, 0.45, 280); } },
+      win() { if (!playFile("win")) [523, 659, 784, 1047].forEach((f, i) => tone(i * 0.12, f, 0.35, 0.14)); },
+      lose() { if (!playFile("lose")) [392, 330, 262, 196].forEach((f, i) => tone(i * 0.16, f, 0.4, 0.14, "sine")); },
+      draw() { if (!playFile("draw")) { tone(0, 440, 0.3, 0.12); tone(0.18, 440, 0.4, 0.12); } }
+    };
+  })();
+
+  const RAND = [0.35, 0.15, 0.05, 0, 0, 0, 0, 0, 0, 0];
+  const SF = (function () {
+    const CFG = [
+      { skill: 0, depth: 1 }, { skill: 0, depth: 2 }, { skill: 3, depth: 3 }, { skill: 6, depth: 5 },
+      { elo: 1350, ms: 350 }, { elo: 1600, ms: 400 }, { elo: 1900, ms: 500 },
+      { elo: 2200, ms: 600 }, { elo: 2500, ms: 800 }, { elo: 2850, ms: 1000 }
+    ];
+    let w = null, cur = null, next = null, ok = false, dead = false, done0;
+    const ready = new Promise(res => { done0 = res; });
+    function send(c) { if (w) w.postMessage(c); }
+    function start(job) {
+      const c = CFG[job.idx];
+      cur = job;
+      if (c.elo) {
+        send("setoption name UCI_LimitStrength value true");
+        send("setoption name UCI_Elo value " + c.elo);
+      } else {
+        send("setoption name UCI_LimitStrength value false");
+        send("setoption name Skill Level value " + c.skill);
+      }
+      send("position fen " + job.fen);
+      send(c.elo ? "go movetime " + c.ms : "go depth " + c.depth);
+      job.timer = setTimeout(() => {
+        if (cur === job) { job.cancelled = true; send("stop"); job.fail(); }
+      }, 12000);
+    }
+    function onLine(l) {
+      if (l === "uciok") { send("setoption name Hash value 16"); send("isready"); }
+      else if (l === "readyok") { if (!ok) { ok = true; done0(true); } }
+      else if (l.indexOf("bestmove") === 0) {
+        const c = cur; cur = null;
+        if (c) clearTimeout(c.timer);
+        if (c && !c.cancelled) c.done(l.split(" ")[1]);
+        if (next) { const n = next; next = null; start(n); }
+      }
+    }
+    function init() {
+      try { w = new Worker("engine/stockfish-19-lite-single.js"); }
+      catch (e) { w = null; dead = true; done0(false); return; }
+      w.onmessage = e => onLine(typeof e.data === "string" ? e.data : "");
+      w.onerror = () => { dead = true; done0(false); if (cur) { const c = cur; cur = null; clearTimeout(c.timer); if (!c.cancelled) c.fail(); } };
+      send("uci");
+      setTimeout(() => { if (!ok) { dead = true; done0(false); } }, 10000);
+    }
+    return {
+      init, ready,
+      go(fen, idx, done, fail) {
+        if (!ok || dead) return false;
+        const job = { fen, idx, done, fail, cancelled: false };
+        if (cur) { cur.cancelled = true; clearTimeout(cur.timer); send("stop"); next = job; }
+        else start(job);
+        return true;
+      },
+      cancel() {
+        if (cur) { cur.cancelled = true; clearTimeout(cur.timer); send("stop"); }
+        next = null;
+      }
     };
   })();
 
@@ -119,14 +198,15 @@
   let thinkStart = 0;
   let resultTag = "*";
   let replyGen = -1;
+  let reqId = 0;
   const pieceEls = {};
   let worker = null;
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=4");
+      worker = new Worker("js/worker.js?v=5");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
-      worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], gen); };
+      worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId); };
     } catch (err) { worker = null; }
   }
 
@@ -326,33 +406,56 @@
     else if (m.flag === E.FLAG.CastleQueen) relocate(m.to - 2, m.to + 1);
   }
 
+  function fromUci(u) {
+    if (!u || u.length < 4) return null;
+    const f = OF(u.charCodeAt(0) - 97, u.charCodeAt(1) - 49);
+    const t = OF(u.charCodeAt(2) - 97, u.charCodeAt(3) - 49);
+    const pr = u.length > 4 ? ({ q: 5, r: 4, b: 3, n: 2 })[u[4]] : 0;
+    return E.generateLegal(game).find(m => m.from === f && m.to === t && (m.flag !== E.FLAG.Promotion || m.promo === pr)) || null;
+  }
+  function randomMove() {
+    const all = E.generateLegal(game);
+    return all.length ? all[Math.floor(Math.random() * all.length)] : null;
+  }
   function botTurn(g0) {
     if (g0 !== undefined && g0 !== gen) return;
     if (gameOver || thinking) return;
     if (game.wtm === humanWhite) return;
     thinking = true;
     thinkStart = Date.now();
+    const r = ++reqId;
     if (isLive()) setStatus(ROSTER[botIndex][0] + " is thinking…");
-    const level = ROSTER[botIndex][2];
-    const g1 = gen;
-    if (worker) {
-      worker.postMessage({ fen: game.toFen(), level, gen: g1 });
-      setTimeout(() => { if (thinking && g1 === gen && replyGen !== g1) { worker = null; runInline(level, g1); } }, 6000);
-    } else runInline(level, g1);
+    const fen = game.toFen(), idx = botIndex;
+    SF.ready.then(() => {
+      if (r !== reqId) return;
+      const started = SF.go(fen, idx, uci => {
+        if (r !== reqId) return;
+        const m = RAND[idx] && Math.random() < RAND[idx] ? randomMove() : fromUci(uci);
+        if (m) onBotMove(m, r); else jsBot(r, fen, idx);
+      }, () => { if (r === reqId) jsBot(r, fen, idx); });
+      if (!started) jsBot(r, fen, idx);
+    });
   }
-  function runInline(level, g1) {
+  function jsBot(r, fen, idx) {
+    const level = ROSTER[idx][2];
+    if (worker) {
+      worker.postMessage({ fen, level, gen: r });
+      setTimeout(() => { if (thinking && r === reqId && replyGen !== r) { worker = null; runInline(level, r); } }, 6000);
+    } else runInline(level, r);
+  }
+  function runInline(level, r) {
     setTimeout(() => {
-      if (g1 !== gen || replyGen === g1) return;
+      if (r !== reqId || replyGen === r) return;
       const b = new window.ICBot.Bot(level);
-      onBotMove(b.choose(game.clone()), g1);
+      onBotMove(b.choose(game.clone()), r);
     }, 30);
   }
-  function onBotMove(m, g1) {
-    if (g1 !== gen || replyGen === g1) return;
-    replyGen = g1;
+  function onBotMove(m, r) {
+    if (r !== reqId || replyGen === r) return;
+    replyGen = r;
     const wait = Math.max(0, 450 - (Date.now() - thinkStart));
     setTimeout(() => {
-      if (g1 !== gen) return;
+      if (r !== reqId) return;
       thinking = false;
       if (gameOver || !m) { liveStatus(); return; }
       pushMove(E.mv(m.from, m.to, m.flag, m.promo));
@@ -409,6 +512,8 @@
     const min = humanWhite ? 0 : 1;
     if (plies.length - n < min) return;
     gen++;
+    reqId++;
+    SF.cancel();
     for (let i = 0; i < n; i++) game.unmake();
     plies.length -= n; snaps.length -= n; keys.length -= n;
     viewPly = plies.length; viewCache = null;
@@ -474,6 +579,8 @@
     flip = !humanWhite;
     game = E.startPosition();
     gen++;
+    reqId++;
+    SF.cancel();
     resultTag = "*";
     resetHistory();
     for (const k in pieceEls) { pieceEls[k].remove(); delete pieceEls[k]; }
@@ -591,6 +698,7 @@
   })();
 
   initWorker();
+  SF.init();
   resetHistory();
   buildSquares();
   render();

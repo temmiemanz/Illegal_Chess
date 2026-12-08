@@ -40,7 +40,7 @@ body {
 
 .layout { display: grid; grid-template-columns: minmax(320px, 1fr) 300px; gap: 22px; align-items: start; }
 
-.boardwrap { display: flex; flex-direction: column; gap: 10px; max-width: min(100%, calc(100vh - 150px)); margin: 0 auto; width: 100%; }
+.boardwrap { display: flex; flex-direction: column; gap: 10px; max-width: min(100%, max(320px, calc(100vh - 270px))); margin: 0 auto; width: 100%; }
 
 .pcard {
   background: var(--panel); border-radius: 12px; padding: 10px 14px;
@@ -75,21 +75,28 @@ body {
 
 .pc {
   position: absolute; width: 12.5%; height: 12.5%;
-  background-size: 86%; background-repeat: no-repeat; background-position: center;
   z-index: 3; cursor: grab;
-  transition: left .12s ease, top .12s ease;
+  transition: left .2s cubic-bezier(.3,.7,.3,1), top .2s cubic-bezier(.3,.7,.3,1), transform .12s ease, opacity .22s ease;
 }
-.pc.drag { transition: none; z-index: 20; cursor: grabbing; }
+.pc img { position: absolute; height: auto; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.pc.fly { z-index: 10; }
+.pc.lift { transform: scale(1.08); z-index: 8; }
+.pc.drag { transition: none; z-index: 20; cursor: grabbing; transform: scale(1.12); }
+.pc.gone { opacity: 0; transform: scale(.4); z-index: 2; pointer-events: none; }
+.pc.born { animation: pcin .3s ease backwards; }
+@keyframes pcin { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
 
 .hl { position: absolute; width: 12.5%; height: 12.5%; z-index: 2; pointer-events: none; }
 .hl.sel { background: var(--sel); opacity: .5; }
-.hl.last { background: var(--last); }
+.hl.last { background: var(--last); animation: hlin .25s ease both; }
+@keyframes hlin { from { opacity: 0; } to { opacity: 1; } }
 .hl.dot::after {
   content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: 30%; height: 30%; border-radius: 50%; background: var(--move);
 }
 .hl.cap { box-shadow: inset 0 0 0 6px var(--cap); border-radius: 0; }
-.hl.check { box-shadow: inset 0 0 0 5px rgba(235,97,80,.9); }
+.hl.check { box-shadow: inset 0 0 0 5px rgba(235,97,80,.9); animation: chk .8s ease-in-out infinite alternate; }
+@keyframes chk { from { opacity: .45; } to { opacity: 1; } }
 
 .side { display: flex; flex-direction: column; gap: 16px; }
 .card { background: var(--panel); border-radius: var(--radius); padding: 16px; }
@@ -130,7 +137,10 @@ select {
   position: fixed; inset: 0; background: rgba(8,8,8,.72); display: none;
   place-items: center; z-index: 100;
 }
-.overlay.show { display: grid; }
+.overlay.show { display: grid; animation: fadein .2s ease both; }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+.overlay.show .modal { animation: popin .25s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes popin { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: scale(1); } }
 .modal { background: var(--panel); border-radius: 16px; padding: 28px; width: 320px; text-align: center; }
 .modal h3 { font-size: 22px; margin-bottom: 6px; }
 .modal p { color: var(--sub); margin-bottom: 18px; }

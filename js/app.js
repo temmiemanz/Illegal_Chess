@@ -13,6 +13,88 @@
   function code(p) { const c = GLYPH[ABS(p)]; return p > 0 ? c : "b" + c[1]; }
   function img(p) { return ART[code(p)] || ""; }
 
+  const SCALE = { 1: 0.74, 2: 0.84, 3: 0.86, 4: 0.8, 5: 0.92, 6: 0.94 };
+  function setArt(el, p) {
+    const key = code(p);
+    if (el.dataset.art === key) return;
+    el.dataset.art = key;
+    let im = el.firstChild;
+    if (!im) { im = document.createElement("img"); im.alt = ""; im.draggable = false; el.appendChild(im); }
+    const k = SCALE[ABS(p)];
+    im.src = img(p);
+    im.style.width = (k * 100) + "%";
+    im.style.left = ((1 - k) / 2 * 100) + "%";
+    im.style.top = ((0.89 - 0.9 * k) * 100) + "%";
+  }
+
+  const Sound = (function () {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    let ctx = null, muted = false;
+    try { muted = localStorage.getItem("ic_mute") === "1"; } catch (e) {}
+    function get() {
+      if (!AC) return null;
+      if (!ctx) ctx = new AC();
+      if (ctx.state === "suspended") ctx.resume();
+      return ctx;
+    }
+    function noiseBuf(c, dur) {
+      const n = Math.floor(c.sampleRate * dur);
+      const b = c.createBuffer(1, n, c.sampleRate);
+      const d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+      return b;
+    }
+    function thud(at, vol, freq, cut) {
+      const c = get(); if (!c || muted) return;
+      const t = c.currentTime + at;
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(freq, t);
+      o.frequency.exponentialRampToValueAtTime(freq * 0.45, t + 0.09);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      o.connect(g); g.connect(c.destination);
+      o.start(t); o.stop(t + 0.12);
+      const n = c.createBufferSource(), f = c.createBiquadFilter(), ng = c.createGain();
+      n.buffer = noiseBuf(c, 0.06);
+      f.type = "bandpass"; f.frequency.value = cut; f.Q.value = 0.9;
+      ng.gain.setValueAtTime(vol * 1.4, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      n.connect(f); f.connect(ng); ng.connect(c.destination);
+      n.start(t);
+    }
+    function tone(at, freq, dur, vol, type) {
+      const c = get(); if (!c || muted) return;
+      const t = c.currentTime + at;
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type || "triangle";
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(c.destination);
+      o.start(t); o.stop(t + dur + 0.02);
+    }
+    return {
+      unlock: get,
+      isMuted: () => muted,
+      toggle() {
+        muted = !muted;
+        try { localStorage.setItem("ic_mute", muted ? "1" : "0"); } catch (e) {}
+        return muted;
+      },
+      move() { thud(0, 0.35, 190, 1500); },
+      capture() { thud(0, 0.5, 150, 2400); thud(0.07, 0.3, 120, 1800); },
+      castle() { thud(0, 0.35, 190, 1500); thud(0.14, 0.35, 210, 1500); },
+      check() { tone(0, 880, 0.14, 0.12); tone(0.12, 660, 0.2, 0.12); },
+      promote() { [523, 659, 784, 1047].forEach((f, i) => tone(i * 0.08, f, 0.22, 0.12)); },
+      start() { thud(0, 0.3, 200, 1500); thud(0.12, 0.3, 240, 1500); },
+      win() { [523, 659, 784, 1047].forEach((f, i) => tone(i * 0.12, f, 0.35, 0.14)); },
+      lose() { [392, 330, 262, 196].forEach((f, i) => tone(i * 0.16, f, 0.4, 0.14, "sine")); },
+      draw() { tone(0, 440, 0.3, 0.12); tone(0.18, 440, 0.4, 0.12); }
+    };
+  })();
+
   const boardEl = document.getElementById("board");
   const movesEl = document.getElementById("moves");
   const statusEl = document.getElementById("status");
@@ -92,8 +174,8 @@
       if (p === 0) continue;
       seen[s] = true;
       let el = pieceEls[s];
-      if (!el) { el = document.createElement("div"); el.className = "pc"; boardEl.appendChild(el); pieceEls[s] = el; }
-      el.style.backgroundImage = "url('" + img(p) + "')";
+      if (!el) { el = document.createElement("div"); el.className = "pc born"; boardEl.appendChild(el); pieceEls[s] = el; }
+      setArt(el, p);
       const { x, y } = xy(s);
       el.style.left = (x * 12.5) + "%";
       el.style.top = (y * 12.5) + "%";
@@ -104,6 +186,7 @@
 
   function renderHighlights() {
     clearLayer("hl");
+    for (const k in pieceEls) pieceEls[k].classList.toggle("lift", +k === selected);
     if (lastMove) { addHl(lastMove.from, "last"); addHl(lastMove.to, "last"); }
     if (selected >= 0) {
       addHl(selected, "sel");
@@ -184,9 +267,37 @@
     const san = N.toSan(game, m);
     const num = game.full;
     const wasWhite = game.wtm;
+    const epSq = m.flag === E.FLAG.EnPassant ? (wasWhite ? m.to - 8 : m.to + 8) : -1;
+    const took = game.sq[m.to] !== 0 || epSq >= 0;
     game.make(m);
     lastMove = m;
+    shiftPieces(m, epSq);
     addMoveRow(num, wasWhite, san);
+    if (E.inCheck(game, game.wtm)) Sound.check();
+    else if (m.flag === E.FLAG.Promotion) Sound.promote();
+    else if (m.flag === E.FLAG.CastleKing || m.flag === E.FLAG.CastleQueen) Sound.castle();
+    else if (took) Sound.capture();
+    else Sound.move();
+  }
+
+  function dropEl(el) {
+    el.classList.add("gone");
+    setTimeout(() => el.remove(), 240);
+  }
+  function relocate(a, b) {
+    const e = pieceEls[a];
+    if (!e) return;
+    delete pieceEls[a];
+    pieceEls[b] = e;
+    e.classList.add("fly");
+    setTimeout(() => e.classList.remove("fly"), 300);
+  }
+  function shiftPieces(m, epSq) {
+    if (pieceEls[m.to]) { dropEl(pieceEls[m.to]); delete pieceEls[m.to]; }
+    if (epSq >= 0 && pieceEls[epSq]) { dropEl(pieceEls[epSq]); delete pieceEls[epSq]; }
+    relocate(m.from, m.to);
+    if (m.flag === E.FLAG.CastleKing) relocate(m.to + 1, m.to - 1);
+    else if (m.flag === E.FLAG.CastleQueen) relocate(m.to - 2, m.to + 1);
   }
 
   function botTurn() {
@@ -229,7 +340,7 @@
       gameOver = true;
       const winner = game.wtm ? "Black" : "White";
       const youWon = (winner === "White") === humanWhite;
-      endScreen(youWon ? "You win!" : "Checkmate", winner + " wins by checkmate.");
+      endScreen(youWon ? "You win!" : "Checkmate", winner + " wins by checkmate.", youWon ? "win" : "lose");
       return true;
     }
     if (st === E.RESULT.Stalemate) { gameOver = true; endScreen("Draw", "Stalemate — no legal moves."); return true; }
@@ -241,7 +352,8 @@
   }
   function setStatus(t, bold) { statusEl.textContent = t; statusEl.classList.toggle("b", !!bold); }
 
-  function endScreen(title, sub) {
+  function endScreen(title, sub, kind) {
+    setTimeout(() => Sound[kind || "draw"](), 350);
     overlay.innerHTML =
       "<div class='modal'><h3>" + title + "</h3><p>" + sub + "</p>" +
       "<button class='btn' id='again'>Rematch</button>" +
@@ -275,6 +387,7 @@
     buildSquares();
     render();
     setStatus(humanWhite ? "Your move." : "");
+    Sound.start();
     if (!humanWhite) setTimeout(botTurn, 300);
   }
 
@@ -320,10 +433,14 @@
     b.onclick = () => { document.querySelectorAll("#sideSeg button").forEach(x => x.classList.remove("on")); b.classList.add("on"); };
   });
   document.getElementById("newBtn").onclick = newGame;
-  document.getElementById("flipBtn").onclick = () => { flip = !flip; buildSquares(); render(); };
+  const muteBtn = document.getElementById("muteBtn");
+  function paintMute() { muteBtn.textContent = Sound.isMuted() ? "Sound: off" : "Sound: on"; }
+  muteBtn.onclick = () => { Sound.toggle(); paintMute(); Sound.unlock(); };
+  paintMute();
+  document.addEventListener("pointerdown", () => Sound.unlock(), { once: true });
   document.getElementById("resignBtn").onclick = () => {
     if (gameOver) return; gameOver = true;
-    endScreen("Resigned", (humanWhite ? "White" : "Black") + " resigned.");
+    endScreen("Resigned", (humanWhite ? "White" : "Black") + " resigned.", "lose");
   };
 
   (function () {

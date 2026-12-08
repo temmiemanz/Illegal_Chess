@@ -139,15 +139,24 @@
       const n = new Date();
       return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1) - n;
     },
-    startGame() { touch(); d.stats.games++; bump("play", 1); persist(); },
-    capture(n) { bump("cap", n); persist(); },
-    result(botIdx, res) {
+    base(elo) { return Math.max(10, Math.round((20 + elo * 0.06) / 5) * 5); },
+    winPay(idx, elo) {
+      const b = d.stats.bots[idx];
+      const first = !(b && b.w > 0);
+      const base = this.base(elo);
+      return { first, pay: first ? base : Math.max(5, Math.floor(base * 0.75 / 5) * 5) };
+    },
+    result(botIdx, elo, res, caps) {
       const s = d.stats;
       const b = s.bots[botIdx] || (s.bots[botIdx] = { w: 0, l: 0, d: 0 });
       let gain;
-      if (res === "w") { s.wins++; b.w++; gain = 30 + botIdx * 15; if (botIdx > s.best) s.best = botIdx; bump("win", 1); }
-      else if (res === "d") { s.draws++; b.d++; gain = 15; }
-      else { s.losses++; b.l++; gain = 5; }
+      touch();
+      s.games++;
+      bump("play", 1);
+      if (caps) bump("cap", caps);
+      if (res === "w") { gain = this.winPay(botIdx, elo).pay; s.wins++; b.w++; if (botIdx > s.best) s.best = botIdx; bump("win", 1); }
+      else if (res === "d") { gain = Math.max(5, Math.round(this.base(elo) * 0.25 / 5) * 5); s.draws++; b.d++; }
+      else { gain = 5; s.losses++; b.l++; }
       earn(gain);
       persist();
       return gain;

@@ -241,6 +241,12 @@
   let stepIdx = 0;
   let hintMove = null;
   let recorded = false;
+  let voided = false;
+  let gameCaps = 0;
+  let review = null;
+  let reviewRun = 0;
+  let lastHlPly = -1;
+  let lastNote = "";
   let lastReward = 0;
   const pieceEls = {};
   let worker = null;
@@ -338,8 +344,21 @@
     clearLayer("hl");
     for (const k in pieceEls) pieceEls[k].classList.toggle("lift", +k === selected);
     const st = viewState();
-    if (viewPly > 0) { const lm = plies[viewPly - 1].mv; addHl(lm.from, "last"); addHl(lm.to, "last"); }
+    const fresh = viewPly !== lastHlPly;
+    lastHlPly = viewPly;
+    if (viewPly > 0) {
+      const lm = plies[viewPly - 1].mv;
+      addHl(lm.from, "last" + (fresh ? " fresh" : ""));
+      addHl(lm.to, "last" + (fresh ? " fresh" : ""));
+      if (review) {
+        const bd = addHl(lm.to, "rbadge");
+        const Q = QUAL[review.q[viewPly - 1]];
+        bd.innerHTML = "<i style='background:" + Q.color + "'>" + Q.sym + "</i>";
+      }
+    }
     if (hintMove) { addHl(hintMove.from, "hint"); addHl(hintMove.to, "hint"); }
+    const rh = reviewHint();
+    if (rh) { addHl(rh.from, "hint"); addHl(rh.to, "hint"); }
     if (selected >= 0) {
       addHl(selected, "sel");
       for (const m of legalSel) {
@@ -349,11 +368,11 @@
     }
     if ((!gameOver || !isLive()) && E.inCheck(st, st.wtm)) {
       const ks = st.kingSquare(st.wtm);
-      if (ks >= 0) addHl(ks, "check");
+      if (ks >= 0) addHl(ks, "check" + (fresh ? " fresh" : ""));
     }
   }
 
-  function render() { renderPieces(); renderHighlights(); updateCards(); markCurrent(); }
+  function render() { renderPieces(); renderHighlights(); updateCards(); markCurrent(); syncReviewBtn(); if (review) renderFb(); }
 
   function updateCards() {
     const start = { 1: 8, 2: 2, 3: 2, 4: 2, 5: 1 };
@@ -386,7 +405,8 @@
   function fillCard(card, data, active) {
     card.querySelector(".nm").textContent = data.nm;
     card.querySelector(".capx").innerHTML = data.cap + (data.adv ? "<span class='adv'>" + data.adv + "</span>" : "");
-    card.querySelector(".av img").src = ART[data.av] || "";
+    const im = card.querySelector(".av img"), src = ART[data.av] || "";
+    if (im.getAttribute("src") !== src) im.src = src;
     card.querySelector(".av").classList.toggle("lt", data.av[0] === "b");
     card.classList.toggle("active", active);
   }
@@ -436,7 +456,7 @@
     const wasWhite = game.wtm;
     const epSq = m.flag === E.FLAG.EnPassant ? (wasWhite ? m.to - 8 : m.to + 8) : -1;
     const took = game.sq[m.to] !== 0 || epSq >= 0;
-    if (took && mode === "game" && wasWhite === humanWhite) Save.capture(1);
+    if (took && mode === "game" && wasWhite === humanWhite) gameCaps++;
     game.make(m);
     plies.push({ mv: m, san, white: wasWhite });
     snaps.push(game.toFen());
@@ -551,7 +571,10 @@
     plies.forEach((pl, i) => addMoveRow(Math.floor(i / 2) + 1, pl.white, pl.san, i + 1));
   }
   function markCurrent() {
-    movesEl.querySelectorAll("td.m").forEach(td => td.classList.toggle("cur", +td.dataset.ply === viewPly));
+    movesEl.querySelectorAll("td.m").forEach(td => {
+      td.classList.toggle("cur", +td.dataset.ply === viewPly);
+      if (review && review.q[+td.dataset.ply - 1]) td.dataset.q = review.q[+td.dataset.ply - 1]; else delete td.dataset.q;
+    });
     const cur = movesEl.querySelector("td.cur");
     if (cur) { const top = cur.offsetTop, h = movesEl.clientHeight; if (top < movesEl.scrollTop || top > movesEl.scrollTop + h - 30) movesEl.scrollTop = top - h / 2; }
   }
@@ -575,6 +598,23 @@
     if (mode === "local") return game.wtm ? "White to move." : "Black to move.";
     return game.wtm === humanWhite ? "Your move." : "";
   }
+  function onUndo() {
+    if (thinking) return;
+    if (mode === "game" && !gameOver && !recorded && !voided && plies.length > 0) { askVoid(); return; }
+    undo();
+  }
+  function askVoid() {
+    overlay.innerHTML = "<div class='modal'><h3>Use Undo?</h3><p>Taking a move back voids this game. You get no coins, no quest progress and no record. Undo is free when you review a finished game.</p>" +
+      "<button class='btn' id='voidNo'>Keep playing</button><button class='btn ghost' id='voidYes'>Void game and undo</button></div>";
+    openOverlay();
+    document.getElementById("voidNo").onclick = hideOverlay;
+    document.getElementById("voidYes").onclick = () => {
+      voided = true;
+      document.getElementById("voidTag").classList.remove("hide");
+      hideOverlay();
+      undo();
+    };
+  }
   function undo() {
     if (thinking) return;
     const n = mode === "local" ? 1 : (game.wtm === humanWhite ? 2 : 1);
@@ -588,6 +628,7 @@
     viewPly = plies.length; viewCache = null;
     gameOver = false; resultTag = "*";
     selected = -1; legalSel = [];
+    resetReview();
     hideOverlay();
     rebuildMoves();
     render();
@@ -621,24 +662,30 @@
   function setStatus(t, bold) { statusEl.textContent = t; statusEl.classList.toggle("b", !!bold); }
 
   function settle(res) {
+    lastNote = "";
     if (mode !== "game" || recorded) { lastReward = 0; return; }
     recorded = true;
-    lastReward = Save.result(botIndex, res);
+    if (voided) { lastReward = 0; lastNote = "Undo was used, so this game does not count."; return; }
+    if (res === "w") lastNote = Save.winPay(botIndex, ROSTER[botIndex][1]).first ? "First win bonus" : "Rematch win";
+    lastReward = Save.result(botIndex, ROSTER[botIndex][1], res, gameCaps);
   }
   function endScreen(title, sub, kind) {
+    syncReviewBtn();
     setTimeout(() => Sound[kind || "draw"](), 350);
-    const rw = lastReward;
+    const rw = lastReward, note = lastNote;
     lastReward = 0;
+    lastNote = "";
     overlay.innerHTML =
       "<div class='modal'><h3>" + title + "</h3><p>" + sub + "</p>" +
       (rw ? "<div class='reward'><span class='coin'></span>+<b id='rw'>0</b></div>" : "") +
+      (note ? "<p class='note'>" + note + "</p>" : "") +
       "<button class='btn' id='again'>Rematch</button>" +
       "<button class='btn ghost' id='toMenu'>Menu</button>" +
-      "<button class='btn ghost' id='close'>Review game</button></div>";
+      "<button class='btn ghost' id='close'>Review moves</button></div>";
     openOverlay();
     document.getElementById("again").onclick = () => { hideOverlay(); newGame(); };
     document.getElementById("toMenu").onclick = showBots;
-    document.getElementById("close").onclick = () => hideOverlay();
+    document.getElementById("close").onclick = () => { hideOverlay(); startReview(); };
     if (rw) setTimeout(() => Fx.countUp(document.getElementById("rw"), rw, 700), 350);
     if (kind === "win") setTimeout(() => Fx.confetti(window.innerWidth / 2, window.innerHeight / 3, 110), 300);
   }
@@ -664,7 +711,11 @@
     SF.cancel();
     resultTag = "*";
     recorded = false;
-    if (mode !== "local") { mode = "game"; Save.startGame(); }
+    voided = false;
+    gameCaps = 0;
+    resetReview();
+    document.getElementById("voidTag").classList.add("hide");
+    if (mode !== "local") mode = "game";
     resetHistory();
     for (const k in pieceEls) { pieceEls[k].remove(); delete pieceEls[k]; }
     selected = -1; legalSel = []; gameOver = false; thinking = false;
@@ -725,7 +776,8 @@
   function paintMute() { muteBtn.textContent = Sound.isMuted() ? "Sound: off" : "Sound: on"; }
   muteBtn.onclick = () => { Sound.toggle(); paintMute(); Sound.unlock(); };
   paintMute();
-  document.getElementById("undoBtn").onclick = undo;
+  document.getElementById("undoBtn").onclick = onUndo;
+  document.getElementById("reviewBtn").onclick = startReview;
   boardEl.addEventListener("contextmenu", e => e.preventDefault());
   movesEl.addEventListener("click", e => {
     const td = e.target.closest("td.m");
@@ -782,6 +834,179 @@
   let curScreen = "bots";
   let switching = false;
   let tickTimer = 0;
+  const QUAL = {
+    brilliant: { label: "Brilliant", sym: "!!", color: "#26c2a3" },
+    great: { label: "Great", sym: "!", color: "#5b8bdc" },
+    best: { label: "Best", sym: "★", color: "#6fae3a" },
+    excellent: { label: "Excellent", sym: "✓", color: "#8cc152" },
+    good: { label: "Good", sym: "•", color: "#9bb58a" },
+    inaccuracy: { label: "Inaccuracy", sym: "?!", color: "#f0a35e" },
+    mistake: { label: "Mistake", sym: "?", color: "#e8793d" },
+    blunder: { label: "Blunder", sym: "??", color: "#e0524d" }
+  };
+  const QORDER = ["brilliant", "great", "best", "excellent", "good", "inaccuracy", "mistake", "blunder"];
+  const Analyzer = (function () {
+    let w = null, ready = null;
+    function init() {
+      if (ready) return ready;
+      ready = new Promise((res, rej) => {
+        try { w = new Worker("engine/stockfish-19-lite-single.js"); } catch (e) { ready = null; rej(e); return; }
+        let ok = false;
+        w.onmessage = e => {
+          const l = typeof e.data === "string" ? e.data : "";
+          if (l === "uciok") { w.postMessage("setoption name MultiPV value 2"); w.postMessage("isready"); }
+          else if (l === "readyok" && !ok) { ok = true; res(); }
+        };
+        w.onerror = () => { ready = null; rej(new Error("engine")); };
+        w.postMessage("uci");
+        setTimeout(() => { if (!ok) { ready = null; rej(new Error("timeout")); } }, 10000);
+      });
+      return ready;
+    }
+    function evalPos(fen) {
+      const st = new E.State().loadFen(fen);
+      if (!E.generateLegal(st).length) return Promise.resolve({ cp: E.inCheck(st, st.wtm) ? -1000 : 0, alt: null, best: null });
+      return new Promise(res => {
+        const out = { cp: null, alt: null, best: null };
+        w.onmessage = e => {
+          const l = typeof e.data === "string" ? e.data : "";
+          if (l.indexOf("info") === 0 && l.indexOf(" score ") > 0 && l.indexOf(" pv ") > 0 && l.indexOf("bound") < 0) {
+            const mp = /multipv (\d+)/.exec(l);
+            const k = mp ? +mp[1] : 1;
+            const sc = /score (cp|mate) (-?\d+)/.exec(l);
+            if (!sc) return;
+            let v = sc[1] === "cp" ? +sc[2] : (+sc[2] > 0 ? 1000 : -1000);
+            v = Math.max(-1000, Math.min(1000, v));
+            if (k === 1) out.cp = v; else if (k === 2) out.alt = v;
+          } else if (l.indexOf("bestmove") === 0) { out.best = l.split(" ")[1]; if (out.cp === null) out.cp = 0; res(out); }
+        };
+        w.postMessage("position fen " + fen);
+        w.postMessage("go depth 10 movetime 700");
+      });
+    }
+    return { init, evalPos };
+  })();
+
+  function winPct(cp) { return 1 / (1 + Math.exp(-0.00368208 * cp)); }
+  function uciToMove(st, u) {
+    if (!u || u.length < 4) return null;
+    const f = OF(u.charCodeAt(0) - 97, u.charCodeAt(1) - 49);
+    const t = OF(u.charCodeAt(2) - 97, u.charCodeAt(3) - 49);
+    const pr = u.length > 4 ? ({ q: 5, r: 4, b: 3, n: 2 })[u[4]] : 0;
+    return E.generateLegal(st).find(m => m.from === f && m.to === t && (m.flag !== E.FLAG.Promotion || m.promo === pr)) || null;
+  }
+  const PVAL = { 1: 1, 2: 3, 3: 3, 4: 5, 5: 9, 6: 0 };
+  function classify(R) {
+    const q = [], loss = [], acc = { w: [], b: [] }, best = [];
+    for (let k = 1; k < R.length; k++) {
+      const pl = plies[k - 1];
+      const before = R[k - 1], after = R[k];
+      const wb = winPct(before.cp), wa = winPct(-after.cp);
+      const l = Math.max(0, wb - wa);
+      const st0 = new E.State().loadFen(snaps[k - 1]);
+      const bm = before.best ? uciToMove(st0, before.best) : null;
+      const isBest = !!bm && bm.from === pl.mv.from && bm.to === pl.mv.to && (bm.flag !== E.FLAG.Promotion || bm.promo === pl.mv.promo);
+      let c;
+      if (isBest || l <= 0.005) {
+        c = "best";
+        const alt = before.alt === null ? null : winPct(before.alt);
+        if (isBest && alt !== null && wb - alt >= 0.15 && wb < 0.9) c = "great";
+        if ((isBest || l <= 0.01) && wb < 0.8 && wa >= 0.45) {
+          const st1 = new E.State().loadFen(snaps[k]);
+          const pv = PVAL[ABS(st0.sq[pl.mv.from])] || 0;
+          const cv = PVAL[ABS(st0.sq[pl.mv.to])] || 0;
+          if (pv >= 3 && pv - cv >= 3) {
+            let cheapest = 99;
+            E.generateLegal(st1).forEach(m => { if (m.to === pl.mv.to) cheapest = Math.min(cheapest, PVAL[ABS(st1.sq[m.from])] || 99); });
+            if (cheapest < pv) c = "brilliant";
+          }
+        }
+      } else if (l <= 0.02) c = "excellent";
+      else if (l <= 0.05) c = "good";
+      else if (l <= 0.10) c = "inaccuracy";
+      else if (l <= 0.20) c = "mistake";
+      else c = "blunder";
+      q.push(c);
+      loss.push(l);
+      best.push(before.best);
+      acc[pl.white ? "w" : "b"].push(Math.max(0, Math.min(100, 103.1668 * Math.exp(-4.354 * l) - 3.1669)));
+    }
+    const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
+    const counts = { w: {}, b: {} };
+    QORDER.forEach(k => { counts.w[k] = 0; counts.b[k] = 0; });
+    q.forEach((c, i) => { counts[plies[i].white ? "w" : "b"][c]++; });
+    return { q, loss, best, R, acc: { w: avg(acc.w), b: avg(acc.b) }, counts };
+  }
+
+  function syncReviewBtn() {
+    const b = document.getElementById("reviewBtn");
+    b.disabled = !(gameOver && plies.length > 0);
+  }
+  function resetReview() {
+    reviewRun++;
+    review = null;
+    const box = document.getElementById("reviewBox");
+    box.classList.add("hide");
+    box.innerHTML = "";
+  }
+  async function startReview() {
+    if (!plies.length) return;
+    const run = ++reviewRun;
+    const box = document.getElementById("reviewBox");
+    box.classList.remove("hide");
+    box.innerHTML = "<div class='rvprog'><span>Reviewing your game</span><div class='sbar'><i id='rvBar' style='width:0%'></i></div></div>";
+    try { await Analyzer.init(); } catch (e) {
+      if (run === reviewRun) box.innerHTML = "<p class='rvnote'>Review needs the chess engine. Open the website or use Play.bat.</p>";
+      return;
+    }
+    const n = plies.length, R = [];
+    const fens = snaps.slice();
+    for (let i = 0; i <= n; i++) {
+      if (run !== reviewRun) return;
+      R.push(await Analyzer.evalPos(fens[i]));
+      const bar = document.getElementById("rvBar");
+      if (bar) bar.style.width = Math.round(100 * (i + 1) / (n + 1)) + "%";
+    }
+    if (run !== reviewRun) return;
+    review = classify(R);
+    renderReview();
+    Sound.notify();
+    render();
+  }
+  function renderReview() {
+    const box = document.getElementById("reviewBox");
+    const you = mode === "game" ? (humanWhite ? "w" : "b") : "w";
+    const other = you === "w" ? "b" : "w";
+    const nameOf = s => mode === "local" ? (s === "w" ? "White" : "Black") : (s === you ? "You" : ROSTER[botIndex][0]);
+    const col = s => {
+      const rows = QORDER.map(k => review.counts[s][k] ? "<div class='rvrow'><i style='background:" + QUAL[k].color + "'>" + QUAL[k].sym + "</i><span>" + QUAL[k].label + "</span><b>" + review.counts[s][k] + "</b></div>" : "").join("");
+      return "<div class='rvcol'><span class='rvn'>" + nameOf(s) + "</span><b class='rva'>" + review.acc[s] + "</b><span class='rvl'>accuracy</span>" + rows + "</div>";
+    };
+    box.innerHTML = "<h2>Game review</h2><div class='rvgrid'>" + col(you) + col(other) + "</div><div class='rvfb' id='rvFb'></div>";
+    renderFb();
+  }
+  function renderFb() {
+    const el = document.getElementById("rvFb");
+    if (!el || !review) return;
+    if (viewPly === 0) { el.innerHTML = "<span class='rvhint'>Click a move or use the arrow keys.</span>"; return; }
+    const k = viewPly - 1, c = review.q[k], Q = QUAL[c];
+    const cpW = (review.R[viewPly].cp) * (plies[k].white ? -1 : 1);
+    const ev = (cpW / 100).toFixed(1);
+    let txt = "<span class='rvbadge' style='background:" + Q.color + "'>" + Q.sym + "</span><b>" + plies[k].san + "</b> is " + Q.label.toLowerCase() + ".<em>Eval " + (cpW > 0 ? "+" : "") + ev + "</em>";
+    if (c === "inaccuracy" || c === "mistake" || c === "blunder") {
+      const st = new E.State().loadFen(snaps[k]);
+      const m = uciToMove(st, review.best[k]);
+      if (m) txt += "<div class='rvbest'>Best was <b>" + N.toSan(st, m) + "</b></div>";
+    }
+    el.innerHTML = txt;
+  }
+  function reviewHint() {
+    if (!review || viewPly === 0) return null;
+    const c = review.q[viewPly - 1];
+    if (c !== "inaccuracy" && c !== "mistake" && c !== "blunder") return null;
+    return uciToMove(new E.State().loadFen(snaps[viewPly - 1]), review.best[viewPly - 1]);
+  }
+
   function syncNav() {
     document.querySelectorAll(".nav[data-screen]").forEach(b => {
       const on = b.dataset.screen === curScreen;
@@ -794,7 +1019,6 @@
     switching = true;
     const from = document.getElementById(SCREENS[curScreen]);
     const to = document.getElementById(SCREENS[name]);
-    document.body.classList.toggle("playing", name === "play");
     clearInterval(tickTimer);
     from.classList.remove("in");
     from.classList.add("out");
@@ -803,6 +1027,7 @@
       from.classList.remove("out");
       if (name !== "play") { mode = "game"; document.getElementById("screenPlay").classList.remove("teach"); }
       curScreen = name;
+      document.body.classList.toggle("playing", name === "play");
       if (ENTER[name]) ENTER[name]();
       to.classList.remove("hide");
       void to.offsetWidth;
@@ -856,27 +1081,49 @@
     document.documentElement.style.setProperty("--dark", t.dark);
   }
 
+  function makeBotCard(i, t, n, illegal) {
+    const b = ROSTER[i];
+    const rec = Save.data().stats.bots[i] || { w: 0, l: 0, d: 0 };
+    const beaten = rec.w > 0;
+    const wp = Save.winPay(i, b[1]);
+    const c = document.createElement("button");
+    c.className = "bot " + t.cls + (beaten && !illegal ? " done" : "") + (illegal ? " illegal" : "");
+    c.style.setProperty("--i", n);
+    const pay = illegal ? "<span class='pay lockd'>Coming soon</span>" :
+      "<span class='pay'><span class='coin'></span>+" + wp.pay + "<em>" + (wp.first ? "first win" : "rematch") + "</em></span>";
+    const recTxt = illegal ? "Powers mode" : (rec.w + rec.d + rec.l ? rec.w + "W " + rec.d + "D " + rec.l + "L" : "Not played");
+    c.innerHTML = (beaten && !illegal ? "<span class='ribbon'>Beaten</span>" : "") + (illegal ? "<span class='ribbon il'>Illegal</span>" : "") +
+      discHtml(BOT_ART[i]) + "<span class='bn'>" + b[0] + "</span><span class='be'>" + b[1] + "</span>" +
+      "<span class='rbar'><i style='width:" + Math.round(100 * b[1] / 3200) + "%'></i></span>" + pay + "<span class='brec'>" + recTxt + "</span>";
+    c.onclick = illegal ? () => { Sound.illegal(); Fx.toast("Illegal chess is not built yet"); } : () => startGame(i);
+    return c;
+  }
   function buildBotGrid() {
     const host = document.getElementById("botGrid");
+    const hero = document.getElementById("botHero");
     const rec = Save.data().stats.bots;
     host.innerHTML = "";
+    let nxt = ROSTER.findIndex((b, i) => !(rec[i] && rec[i].w > 0));
+    const all = nxt < 0;
+    if (all) nxt = ROSTER.length - 1;
+    const nb = ROSTER[nxt], nt = TIERS[tierIdx(nxt)], wp = Save.winPay(nxt, nb[1]);
+    hero.className = "hero " + nt.cls;
+    hero.innerHTML = "<div class='hav'>" + discHtml(BOT_ART[nxt]) + "</div><div class='hinfo'><span class='hk'>" + (all ? "Every bot beaten. Go again?" : "Next challenge") + "</span><h3>" + nb[0] + "</h3>" +
+      "<span class='hm'>" + nb[1] + " rating · " + nt.name + "</span><span class='hrew'><span class='coin'></span>+" + wp.pay + " for a win</span></div>" +
+      "<button class='btn' id='heroPlay'>Play " + nb[0] + "</button>";
+    document.getElementById("heroPlay").onclick = () => startGame(nxt);
     let n = 0;
     TIERS.forEach(t => {
       const lo = ROSTER[t.from][1], hi = ROSTER[t.to][1];
       const sec = document.createElement("div");
       sec.className = "tier " + t.cls;
-      sec.innerHTML = "<div class='thead'><b>" + t.name + "</b><span>" + lo + (hi !== lo ? " to " + hi : "") + "</span></div><div class='botgrid stagger'></div>";
-      const grid = sec.querySelector(".botgrid");
-      for (let i = t.from; i <= t.to; i++) {
-        const b = ROSTER[i];
-        const beaten = rec[i] && rec[i].w > 0;
-        const c = document.createElement("button");
-        c.className = "bot" + (beaten ? " done" : "");
-        c.style.setProperty("--i", n++);
-        c.innerHTML = discHtml(BOT_ART[i]) + "<span class='bn'>" + b[0] + "</span><span class='be'>" + b[1] + "</span><span class='bt'>" + (beaten ? "Beaten" : t.name) + "</span>";
-        c.onclick = () => startGame(i);
-        grid.appendChild(c);
-      }
+      const ill = t.from >= 4;
+      sec.innerHTML = "<div class='thead'><b>" + t.name + "</b><span>" + lo + (hi !== lo ? " to " + hi : "") + " rating</span></div>" +
+        (ill ? "<div class='mode'>Classic chess</div>" : "") + "<div class='botgrid stagger g1'></div>" +
+        (ill ? "<div class='mode il'>Illegal chess<em>Coming soon</em></div><div class='botgrid stagger g2'></div>" : "");
+      const g1 = sec.querySelector(".g1"), g2 = sec.querySelector(".g2");
+      for (let i = t.from; i <= t.to; i++) g1.appendChild(makeBotCard(i, t, n++, false));
+      if (g2) for (let i = t.from; i <= t.to; i++) g2.appendChild(makeBotCard(i, t, n++, true));
       host.appendChild(sec);
     });
   }

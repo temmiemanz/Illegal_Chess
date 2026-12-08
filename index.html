@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Illegal Chess</title>
-<link rel="stylesheet" href="css/style.css?v=7">
+<link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
 <div class="shell">
@@ -13,22 +13,23 @@
       <div class="logo">&#9822;</div>
       <div>
         <h1>ILLEGAL <b>CHESS</b></h1>
-        <div class="tag">v7</div>
+        <div class="tag">v8</div>
       </div>
     </div>
     <div class="navlist">
-      <button class="nav on">Bots</button>
+      <button class="nav on" data-screen="bots">Bots</button>
       <button class="nav" disabled>Online <i>Soon</i></button>
-      <button class="nav" disabled>Learn <i>Soon</i></button>
-      <button class="nav" disabled>Quests <i>Soon</i></button>
+      <button class="nav" data-screen="learn">Learn</button>
+      <button class="nav" data-screen="quests">Quests</button>
       <button class="nav" disabled>Shop <i>Soon</i></button>
       <button class="nav" disabled>Inventory <i>Soon</i></button>
-      <button class="nav" disabled>Account <i>Soon</i></button>
+      <button class="nav" data-screen="account">Account</button>
     </div>
+    <div class="coinpill" id="coinPill"><span class="coin"></span><b id="coinNum">0</b></div>
   </nav>
 
   <main class="main">
-    <section class="screen" id="screenBots">
+    <section class="screen in" id="screenBots">
       <h2 class="ptitle">Bots</h2>
       <p class="psub">Pick a side, then pick who to play.</p>
       <div class="seg wide" id="sideSeg">
@@ -36,13 +37,34 @@
         <button data-side="r">Random</button>
         <button data-side="b">Black</button>
       </div>
-      <div class="botgrid" id="botGrid"></div>
+      <div class="botgrid stagger" id="botGrid"></div>
+    </section>
+
+    <section class="screen hide" id="screenLearn">
+      <h2 class="ptitle">Learn</h2>
+      <p class="psub">Pick a piece. Each lesson is a few short moves on the board.</p>
+      <div class="botgrid stagger" id="learnGrid"></div>
+    </section>
+
+    <section class="screen hide" id="screenQuests">
+      <h2 class="ptitle">Quests</h2>
+      <p class="psub">Fresh quests every day. Finish them to earn coins.</p>
+      <div class="qlist stagger" id="questList"></div>
+    </section>
+
+    <section class="screen hide" id="screenAccount">
+      <h2 class="ptitle">Account</h2>
+      <p class="psub">Your progress is saved in this browser.</p>
+      <div class="tiles stagger" id="tiles"></div>
+      <h3 class="sub2">Record vs bots</h3>
+      <div class="recs stagger" id="recs"></div>
+      <button class="btn ghost resetbtn" id="resetBtn">Reset progress</button>
     </section>
 
     <section class="screen hide" id="screenPlay">
       <div class="layout">
         <div class="boardwrap">
-          <div class="pcard" id="topCard">
+          <div class="pcard gameOnly" id="topCard">
             <div class="av"><img alt=""></div>
             <div class="who"><span class="nm">Bot</span><span class="capx"></span></div>
             <span class="turn"></span>
@@ -50,7 +72,7 @@
 
           <div id="board"></div>
 
-          <div class="pcard" id="botCard">
+          <div class="pcard gameOnly" id="botCard">
             <div class="av"><img alt=""></div>
             <div class="who"><span class="nm">You</span><span class="capx"></span></div>
             <span class="turn"></span>
@@ -58,7 +80,7 @@
         </div>
 
         <div class="side">
-          <div class="card">
+          <div class="card gameOnly">
             <h2>Controls</h2>
             <button class="btn ghost" id="menuBtn" style="margin-top:0">&larr; Menu</button>
             <div class="row" style="margin-top:12px">
@@ -68,11 +90,20 @@
             <button class="btn ghost" id="muteBtn" style="margin-top:0">Sound: on</button>
           </div>
 
-          <div class="card">
+          <div class="card gameOnly">
             <h2>Game</h2>
             <div class="status" id="status"></div>
             <div class="moves" id="moves" style="margin-top:10px"><table><tbody></tbody></table></div>
             <button class="btn ghost" id="pgnBtn" style="margin-top:10px">Copy PGN</button>
+          </div>
+
+          <div class="card teachOnly">
+            <h2 id="teachTitle">Lesson</h2>
+            <div class="dots" id="teachDots"></div>
+            <p class="ttext" id="teachText"></p>
+            <button class="btn" id="teachNext" style="display:none">Finish lesson</button>
+            <button class="btn ghost" id="hintBtn">Show me</button>
+            <button class="btn ghost" id="teachBack">&larr; Back</button>
           </div>
         </div>
       </div>
@@ -82,10 +113,13 @@
 
 <div class="overlay" id="overlay"></div>
 
-<script src="js/pieces-data.js?v=7"></script>
-<script src="js/engine.js?v=7"></script>
-<script src="js/bot.js?v=7"></script>
-<script src="js/notation.js?v=7"></script>
-<script src="js/app.js?v=7"></script>
+<script src="js/pieces-data.js?v=8"></script>
+<script src="js/engine.js?v=8"></script>
+<script src="js/bot.js?v=8"></script>
+<script src="js/notation.js?v=8"></script>
+<script src="js/save.js?v=8"></script>
+<script src="js/lessons.js?v=8"></script>
+<script src="js/fx.js?v=8"></script>
+<script src="js/app.js?v=8"></script>
 </body>
 </html>

@@ -40,7 +40,7 @@
       if (!probed) { probed = true; loadFiles(); }
       return ctx;
     }
-    const FILE_NAMES = ["move-self", "move-opponent", "capture", "castle", "move-check", "promote", "game-start", "game-draw", "game-win-long", "game-lose-long", "illegal"];
+    const FILE_NAMES = ["move-self", "move-opponent", "capture", "castle", "move-check", "promote", "game-start", "game-draw", "game-end", "illegal", "click", "notify", "correct", "incorrect", "achievement", "lesson_pass"];
     function loadFiles() {
       const probe = new Audio();
       probe.preload = "auto";
@@ -55,13 +55,13 @@
       }, { once: true });
       probe.src = "sounds/move-self.mp3";
     }
-    function playFile(name) {
+    function playFile(name, vol) {
       get();
       const t = files[name];
       if (!t) return false;
       if (muted) return true;
       const a = t.cloneNode();
-      a.volume = 1;
+      a.volume = vol || 1;
       const pr = a.play();
       if (pr && pr.catch) pr.catch(() => {});
       return true;
@@ -116,13 +116,19 @@
       },
       move(mine) { if (!playFile(mine === false ? "move-opponent" : "move-self") && !playFile("move-self")) wood(0, 0.5, 250); },
       illegal() { if (!playFile("illegal")) wood(0, 0.25, 130); },
+      click() { if (!playFile("click", 0.6)) wood(0, 0.14, 520); },
+      notify() { if (!playFile("notify")) { tone(0, 880, 0.12, 0.08, "sine"); tone(0.1, 1175, 0.2, 0.08, "sine"); } },
+      correct() { if (!playFile("correct")) { tone(0, 660, 0.12, 0.1, "sine"); tone(0.1, 880, 0.22, 0.1, "sine"); } },
+      incorrect() { if (!playFile("incorrect")) tone(0, 200, 0.28, 0.12, "triangle"); },
+      achievement() { if (!playFile("achievement")) [523, 659, 784, 1047, 1319].forEach((f, i) => tone(i * 0.09, f, 0.3, 0.1)); },
+      lessonPass() { if (!playFile("lesson_pass")) [523, 659, 784, 1047].forEach((f, i) => tone(i * 0.1, f, 0.3, 0.1)); },
       capture() { if (!playFile("capture")) { wood(0, 0.7, 200); wood(0.045, 0.45, 160); } },
       castle() { if (!playFile("castle")) { wood(0, 0.5, 250); wood(0.16, 0.5, 290); } },
       check() { if (!playFile("move-check")) { wood(0, 0.55, 230); tone(0.05, 740, 0.22, 0.08, "sine"); } },
       promote() { if (!playFile("promote")) { wood(0, 0.5, 250); [523, 659, 784, 1047].forEach((f, i) => tone(0.08 + i * 0.07, f, 0.2, 0.09)); } },
       start() { if (!playFile("game-start")) { wood(0, 0.45, 240); wood(0.13, 0.45, 280); } },
-      win() { if (!playFile("game-win-long")) [523, 659, 784, 1047].forEach((f, i) => tone(i * 0.12, f, 0.35, 0.14)); },
-      lose() { if (!playFile("game-lose-long")) [392, 330, 262, 196].forEach((f, i) => tone(i * 0.16, f, 0.4, 0.14, "sine")); },
+      win() { if (!playFile("game-end")) [523, 659, 784, 1047].forEach((f, i) => tone(i * 0.12, f, 0.35, 0.14)); },
+      lose() { if (!playFile("game-end")) [392, 330, 262, 196].forEach((f, i) => tone(i * 0.16, f, 0.4, 0.14, "sine")); },
       draw() { if (!playFile("game-draw")) { tone(0, 440, 0.3, 0.12); tone(0.18, 440, 0.4, 0.12); } }
     };
   })();
@@ -213,12 +219,20 @@
   let resultTag = "*";
   let replyGen = -1;
   let reqId = 0;
+  const Save = window.ICSave, Fx = window.ICFx, LESSONS = window.ICLessons;
+  let mode = "game";
+  let teachBusy = false;
+  let lessonIdx = 0;
+  let stepIdx = 0;
+  let hintMove = null;
+  let recorded = false;
+  let lastReward = 0;
   const pieceEls = {};
   let worker = null;
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=7");
+      worker = new Worker("js/worker.js?v=8");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId); };
     } catch (err) { worker = null; }
@@ -302,6 +316,7 @@
     for (const k in pieceEls) pieceEls[k].classList.toggle("lift", +k === selected);
     const st = viewState();
     if (viewPly > 0) { const lm = plies[viewPly - 1].mv; addHl(lm.from, "last"); addHl(lm.to, "last"); }
+    if (hintMove) { addHl(hintMove.from, "hint"); addHl(hintMove.to, "hint"); }
     if (selected >= 0) {
       addHl(selected, "sel");
       for (const m of legalSel) {
@@ -348,7 +363,10 @@
     card.classList.toggle("active", active);
   }
 
-  function humanToMove() { return !gameOver && !thinking && isLive() && game.wtm === humanWhite; }
+  function humanToMove() {
+    if (mode === "teach") return !teachBusy && game.wtm;
+    return !gameOver && !thinking && isLive() && game.wtm === humanWhite;
+  }
 
   function onSquareClick(s) {
     if (!humanToMove()) return;
@@ -365,6 +383,7 @@
   }
 
   function chooseMove(targets) {
+    if (mode === "teach") { applyTeach(targets.find(t => t.promo === 5) || targets[0]); return; }
     if (targets.length === 1) { applyHuman(targets[0]); return; }
     showPromo(targets[0].to > targets[0].from ? humanWhite : humanWhite, promo => {
       const m = targets.find(t => t.promo === promo) || targets[0];
@@ -387,6 +406,7 @@
     const wasWhite = game.wtm;
     const epSq = m.flag === E.FLAG.EnPassant ? (wasWhite ? m.to - 8 : m.to + 8) : -1;
     const took = game.sq[m.to] !== 0 || epSq >= 0;
+    if (took && mode === "game" && wasWhite === humanWhite) Save.capture(1);
     game.make(m);
     plies.push({ mv: m, san, white: wasWhite });
     snaps.push(game.toFen());
@@ -545,29 +565,38 @@
     renderHighlights();
     if (st !== E.RESULT.Checkmate && st !== E.RESULT.Stalemate) {
       const last = keys[keys.length - 1];
-      if (keys.filter(k => k === last).length >= 3) { gameOver = true; resultTag = "1/2-1/2"; endScreen("Draw", "Threefold repetition.", "draw"); return true; }
+      if (keys.filter(k => k === last).length >= 3) { gameOver = true; resultTag = "1/2-1/2"; settle("d"); endScreen("Draw", "Threefold repetition.", "draw"); return true; }
     }
     if (st === E.RESULT.Checkmate) {
       gameOver = true;
       const winner = game.wtm ? "Black" : "White";
       resultTag = winner === "White" ? "1-0" : "0-1";
       const youWon = (winner === "White") === humanWhite;
+      settle(youWon ? "w" : "l");
       endScreen(youWon ? "You win!" : "Checkmate", winner + " wins by checkmate.", youWon ? "win" : "lose");
       return true;
     }
-    if (st === E.RESULT.Stalemate) { gameOver = true; resultTag = "1/2-1/2"; endScreen("Draw", "Stalemate — no legal moves."); return true; }
-    if (st === E.RESULT.DrawFifty) { gameOver = true; resultTag = "1/2-1/2"; endScreen("Draw", "Fifty-move rule."); return true; }
-    if (st === E.RESULT.DrawMaterial) { gameOver = true; resultTag = "1/2-1/2"; endScreen("Draw", "Insufficient material."); return true; }
+    if (st === E.RESULT.Stalemate) { gameOver = true; resultTag = "1/2-1/2"; settle("d"); endScreen("Draw", "Stalemate — no legal moves.", "draw"); return true; }
+    if (st === E.RESULT.DrawFifty) { gameOver = true; resultTag = "1/2-1/2"; settle("d"); endScreen("Draw", "Fifty-move rule.", "draw"); return true; }
+    if (st === E.RESULT.DrawMaterial) { gameOver = true; resultTag = "1/2-1/2"; settle("d"); endScreen("Draw", "Insufficient material.", "draw"); return true; }
     if (st === E.RESULT.Check) setStatus("Check!", true);
     else setStatus(game.wtm === humanWhite ? "Your move." : "");
     return false;
   }
   function setStatus(t, bold) { statusEl.textContent = t; statusEl.classList.toggle("b", !!bold); }
 
+  function settle(res) {
+    if (mode !== "game" || recorded) { lastReward = 0; return; }
+    recorded = true;
+    lastReward = Save.result(botIndex, res);
+  }
   function endScreen(title, sub, kind) {
     setTimeout(() => Sound[kind || "draw"](), 350);
+    const rw = lastReward;
+    lastReward = 0;
     overlay.innerHTML =
       "<div class='modal'><h3>" + title + "</h3><p>" + sub + "</p>" +
+      (rw ? "<div class='reward'><span class='coin'></span>+<b id='rw'>0</b></div>" : "") +
       "<button class='btn' id='again'>Rematch</button>" +
       "<button class='btn ghost' id='toMenu'>Menu</button>" +
       "<button class='btn ghost' id='close'>Review game</button></div>";
@@ -575,6 +604,8 @@
     document.getElementById("again").onclick = () => { overlay.classList.remove("show"); newGame(); };
     document.getElementById("toMenu").onclick = showBots;
     document.getElementById("close").onclick = () => overlay.classList.remove("show");
+    if (rw) setTimeout(() => Fx.countUp(document.getElementById("rw"), rw, 700), 350);
+    if (kind === "win") setTimeout(() => Fx.confetti(window.innerWidth / 2, window.innerHeight / 3, 110), 300);
   }
 
   function showPromo(white, cb) {
@@ -597,6 +628,9 @@
     reqId++;
     SF.cancel();
     resultTag = "*";
+    recorded = false;
+    mode = "game";
+    Save.startGame();
     resetHistory();
     for (const k in pieceEls) { pieceEls[k].remove(); delete pieceEls[k]; }
     selected = -1; legalSel = []; gameOver = false; thinking = false;
@@ -682,6 +716,7 @@
   document.getElementById("resignBtn").onclick = () => {
     if (gameOver) return; gameOver = true;
     resultTag = humanWhite ? "0-1" : "1-0";
+    settle("l");
     endScreen("Resigned", (humanWhite ? "White" : "Black") + " resigned.", "lose");
   };
 
@@ -722,24 +757,240 @@
       grid.appendChild(c);
     });
   }
-  function showPlay() {
-    document.getElementById("screenBots").classList.add("hide");
-    document.getElementById("screenPlay").classList.remove("hide");
-    document.body.classList.add("playing");
+  const SCREENS = { bots: "screenBots", learn: "screenLearn", quests: "screenQuests", account: "screenAccount", play: "screenPlay" };
+  let curScreen = "bots";
+  let switching = false;
+  function syncNav() {
+    document.querySelectorAll(".nav[data-screen]").forEach(b => {
+      const on = b.dataset.screen === curScreen;
+      b.classList.toggle("on", on);
+      if (on) { const rail = b.closest(".rail"); if (rail && rail.scrollWidth > rail.clientWidth) rail.scrollTo({ left: b.offsetLeft - rail.clientWidth / 2 + b.offsetWidth / 2, behavior: "smooth" }); }
+    });
+  }
+  function go(name, after) {
+    if (switching || name === curScreen) return;
+    switching = true;
+    const from = document.getElementById(SCREENS[curScreen]);
+    const to = document.getElementById(SCREENS[name]);
+    from.classList.remove("in");
+    from.classList.add("out");
+    setTimeout(() => {
+      from.classList.add("hide");
+      from.classList.remove("out");
+      if (name !== "play") { mode = "game"; document.getElementById("screenPlay").classList.remove("teach"); }
+      curScreen = name;
+      if (name === "learn") buildLearn();
+      if (name === "quests") renderQuests();
+      if (name === "account") renderAccount();
+      to.classList.remove("hide");
+      void to.offsetWidth;
+      to.classList.add("in");
+      document.body.classList.toggle("playing", name === "play");
+      syncNav();
+      switching = false;
+      if (after) after();
+    }, 170);
   }
   function showBots() {
     gen++; reqId++; SF.cancel(); thinking = false;
     overlay.classList.remove("show");
-    document.getElementById("screenPlay").classList.add("hide");
-    document.getElementById("screenBots").classList.remove("hide");
-    document.body.classList.remove("playing");
+    go("bots");
   }
   function startGame(i) {
     botIndex = i;
-    showPlay();
-    newGame();
+    mode = "game";
+    document.getElementById("screenPlay").classList.remove("teach");
+    go("play", newGame);
   }
 
+  function discHtml(art) {
+    return "<span class='disc" + (art[0] === "b" ? " lt" : "") + "'><img alt='' src='" + (ART[art] || "") + "'></span>";
+  }
+  function buildLearn() {
+    const grid = document.getElementById("learnGrid");
+    grid.innerHTML = "";
+    const done = Save.data().lessons;
+    LESSONS.forEach((L, i) => {
+      const c = document.createElement("button");
+      c.className = "bot" + (done[L.name] ? " done" : "");
+      c.style.setProperty("--i", i);
+      c.innerHTML = discHtml(L.art) + "<span class='bn'>" + L.name + "</span><span class='be'>" + L.steps.length + " steps</span>" +
+        "<span class='bt" + (done[L.name] ? " chk" : "") + "'>" + (done[L.name] ? "Completed" : "New") + "</span>";
+      c.onclick = () => startLesson(i);
+      grid.appendChild(c);
+    });
+  }
+  function startLesson(i) {
+    lessonIdx = i; stepIdx = 0; mode = "teach";
+    document.getElementById("screenPlay").classList.add("teach");
+    go("play", loadStep);
+  }
+  function loadStep() {
+    const L = LESSONS[lessonIdx], st = L.steps[stepIdx];
+    hintMove = null; teachBusy = false;
+    if (st.fen) {
+      game = new E.State().loadFen(st.fen);
+      humanWhite = true; flip = false; gameOver = false; thinking = false;
+      resetHistory();
+      for (const k in pieceEls) { pieceEls[k].remove(); delete pieceEls[k]; }
+      selected = -1; legalSel = [];
+      buildSquares();
+      render();
+    }
+    document.getElementById("teachTitle").textContent = L.name + " lesson";
+    const txt = document.getElementById("teachText");
+    txt.textContent = st.text;
+    txt.classList.remove("swap"); void txt.offsetWidth; txt.classList.add("swap");
+    document.getElementById("teachDots").innerHTML = L.steps.map((x, k) => "<i class='" + (k < stepIdx ? "on" : k === stepIdx ? "cur" : "") + "'></i>").join("");
+    document.getElementById("teachNext").style.display = st.accept ? "none" : "block";
+    document.getElementById("hintBtn").style.display = st.accept ? "block" : "none";
+  }
+  function applyTeach(m) {
+    const L = LESSONS[lessonIdx], st = L.steps[stepIdx];
+    selected = -1; legalSel = [];
+    if (!st.accept || !st.accept(m, game)) {
+      Sound.incorrect();
+      boardEl.classList.remove("shake"); void boardEl.offsetWidth; boardEl.classList.add("shake");
+      renderPieces(); renderHighlights();
+      return;
+    }
+    teachBusy = true; hintMove = null;
+    const epSq = m.flag === E.FLAG.EnPassant ? (game.wtm ? m.to - 8 : m.to + 8) : -1;
+    const took = game.sq[m.to] !== 0 || epSq >= 0;
+    game.make(m);
+    shiftPieces(m, epSq);
+    render();
+    if (m.flag === E.FLAG.Promotion) Sound.promote();
+    else if (m.flag === E.FLAG.CastleKing || m.flag === E.FLAG.CastleQueen) Sound.castle();
+    else if (took) Sound.capture();
+    else Sound.move(true);
+    setTimeout(() => Sound.correct(), 170);
+    const r = boardEl.getBoundingClientRect(), p = xy(m.to);
+    Fx.confetti(r.left + (p.x + 0.5) * r.width / 8, r.top + (p.y + 0.5) * r.height / 8, 26);
+    setTimeout(() => {
+      stepIdx++;
+      if (stepIdx >= L.steps.length) finishLesson(); else loadStep();
+    }, 1000);
+  }
+  function finishLesson() {
+    const L = LESSONS[lessonIdx];
+    const first = Save.lessonDone(L.name);
+    Sound.lessonPass();
+    Fx.confetti(window.innerWidth / 2, window.innerHeight / 2, 120);
+    Fx.toast(first ? L.name + " lesson complete! +25 coins" : L.name + " lesson complete!");
+    go("learn");
+  }
+
+  function renderQuests() {
+    const list = document.getElementById("questList");
+    list.innerHTML = "";
+    const bars = [];
+    Save.quests().forEach((q, i) => {
+      const done = q.p >= q.goal;
+      const row = document.createElement("div");
+      row.className = "quest" + (done ? " done" : "");
+      row.style.setProperty("--i", i);
+      row.innerHTML = "<div class='qt'>" + q.text + "<span class='qr'><span class='coin'></span>" + q.reward + "</span></div>" +
+        "<button class='claim'" + (done && !q.claimed ? "" : " disabled") + ">" + (q.claimed ? "Claimed" : done ? "Claim" : q.p + " / " + q.goal) + "</button>" +
+        "<div class='bar'><i></i></div>";
+      const fill = row.querySelector(".bar i");
+      bars.push([fill, Math.round(100 * q.p / q.goal)]);
+      row.querySelector(".claim").onclick = e => {
+        const got = Save.claim(q.id);
+        if (!got) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        Sound.achievement();
+        Fx.confetti(r.left + r.width / 2, r.top, 60);
+        Fx.toast("+" + got + " coins");
+        renderQuests();
+      };
+      list.appendChild(row);
+    });
+    requestAnimationFrame(() => requestAnimationFrame(() => bars.forEach(b => { b[0].style.width = b[1] + "%"; })));
+  }
+
+  function renderAccount() {
+    const d = Save.data(), s = d.stats;
+    const fin = s.wins + s.losses + s.draws;
+    const lessonsDone = LESSONS.filter(L => d.lessons[L.name]).length;
+    const items = [
+      [d.coins, "Coins", ""], [s.games, "Games played", ""], [s.wins, "Wins", ""],
+      [fin ? Math.round(100 * s.wins / fin) : 0, "Win rate", "%"], [lessonsDone, "Lessons done (of " + LESSONS.length + ")", ""]
+    ];
+    const tiles = document.getElementById("tiles");
+    tiles.innerHTML = "";
+    items.forEach((it, i) => {
+      const t = document.createElement("div");
+      t.className = "tile";
+      t.style.setProperty("--i", i);
+      t.innerHTML = "<b data-suf='" + it[2] + "'>0</b><span>" + it[1] + "</span>";
+      tiles.appendChild(t);
+      Fx.countUp(t.querySelector("b"), it[0], 800);
+    });
+    const recs = document.getElementById("recs");
+    recs.innerHTML = "";
+    const bars = [];
+    ROSTER.forEach((b, i) => {
+      const r = s.bots[i] || { w: 0, l: 0, d: 0 };
+      const tot = r.w + r.l + r.d;
+      const row = document.createElement("div");
+      row.className = "rec";
+      row.style.setProperty("--i", i);
+      row.innerHTML = discHtml(BOT_ART[i]).replace("class='disc", "class='disc") + "<span class='rn'>" + b[0] + "</span>" +
+        "<span class='rb'><i class='w'></i><i class='d'></i><i class='l'></i></span><span class='rs'>" + r.w + "W " + r.d + "D " + r.l + "L</span>";
+      const f = row.querySelectorAll(".rb i");
+      bars.push([f, tot ? [100 * r.w / tot, 100 * r.d / tot, 100 * r.l / tot] : [0, 0, 0]]);
+      recs.appendChild(row);
+    });
+    requestAnimationFrame(() => requestAnimationFrame(() => bars.forEach(b => b[0].forEach((el, k) => { el.style.width = b[1][k] + "%"; }))));
+  }
+
+  function tierOf(elo) {
+    return elo < 700 ? "Beginner" : elo < 1300 ? "Casual" : elo < 1800 ? "Club" : elo < 2400 ? "Expert" : "Master";
+  }
+  function buildBotGrid() {
+    const grid = document.getElementById("botGrid");
+    grid.innerHTML = "";
+    ROSTER.forEach((b, i) => {
+      const c = document.createElement("button");
+      c.className = "bot";
+      c.style.setProperty("--i", i);
+      c.innerHTML = discHtml(BOT_ART[i]) +
+        "<span class='bn'>" + b[0] + "</span><span class='be'>" + b[1] + "</span><span class='bt'>" + tierOf(b[1]) + "</span>";
+      c.onclick = () => startGame(i);
+      grid.appendChild(c);
+    });
+  }
+
+  document.querySelectorAll(".nav[data-screen]").forEach(b => { b.onclick = () => go(b.dataset.screen); });
+  document.getElementById("teachBack").onclick = () => go("learn");
+  document.getElementById("teachNext").onclick = finishLesson;
+  document.getElementById("hintBtn").onclick = () => {
+    const st = LESSONS[lessonIdx].steps[stepIdx];
+    if (!st.accept || teachBusy) return;
+    hintMove = E.generateLegal(game).find(m => st.accept(m, game)) || null;
+    renderHighlights();
+  };
+  document.getElementById("resetBtn").onclick = () => {
+    overlay.innerHTML = "<div class='modal'><h3>Reset progress?</h3><p>Coins, stats, lessons and quests will be erased.</p>" +
+      "<button class='btn' id='rsYes'>Reset</button><button class='btn ghost' id='rsNo'>Cancel</button></div>";
+    overlay.classList.add("show");
+    document.getElementById("rsNo").onclick = () => overlay.classList.remove("show");
+    document.getElementById("rsYes").onclick = () => { Save.reset(); overlay.classList.remove("show"); renderAccount(); Fx.toast("Progress reset"); };
+  };
+  document.addEventListener("pointerdown", e => {
+    const t = e.target.closest ? e.target.closest(".btn,.nav,.bot,.claim,.seg button") : null;
+    if (t && !t.disabled) Sound.click();
+  });
+  const coinNum = document.getElementById("coinNum");
+  coinNum.textContent = Save.data().coins;
+  coinNum.dataset.v = Save.data().coins;
+  Save.onChange(() => {
+    Fx.countUp(coinNum, Save.data().coins, 600);
+    const pill = document.getElementById("coinPill");
+    pill.classList.remove("pop"); void pill.offsetWidth; pill.classList.add("pop");
+  });
+  Save.onQuestDone(q => { Fx.toast("Quest complete: " + q.text); Sound.notify(); });
   initWorker();
   SF.init();
   buildBotGrid();

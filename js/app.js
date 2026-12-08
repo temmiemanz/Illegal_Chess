@@ -31,7 +31,7 @@
   const Sound = (function () {
     const AC = window.AudioContext || window.webkitAudioContext;
     let ctx = null, muted = false, probed = false;
-    const bufs = {};
+    const files = {};
     try { muted = localStorage.getItem("ic_mute") === "1"; } catch (e) {}
     function get() {
       if (!AC) return null;
@@ -40,19 +40,30 @@
       if (!probed) { probed = true; loadFiles(); }
       return ctx;
     }
+    const FILE_NAMES = ["move-self", "move-opponent", "capture", "castle", "move-check", "promote", "game-start", "game-draw", "game-win-long", "game-lose-long", "illegal"];
     function loadFiles() {
-      const names = ["move", "capture", "castle", "check", "promote", "start", "win", "lose", "draw"];
-      fetch("sounds/move.mp3").then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
-        .then(() => Promise.all(names.map(n => fetch("sounds/" + n + ".mp3").then(r => r.ok ? r.arrayBuffer() : null).then(ab => ab && ctx.decodeAudioData(ab)).then(buf => { if (buf) bufs[n] = buf; }).catch(() => {}))))
-        .catch(() => {});
+      const probe = new Audio();
+      probe.preload = "auto";
+      probe.addEventListener("canplaythrough", () => {
+        files["move-self"] = probe;
+        FILE_NAMES.slice(1).forEach(n => {
+          const a = new Audio();
+          a.preload = "auto";
+          a.addEventListener("canplaythrough", () => { files[n] = a; }, { once: true });
+          a.src = "sounds/" + n + ".mp3";
+        });
+      }, { once: true });
+      probe.src = "sounds/move-self.mp3";
     }
-    function playFile(name, vol) {
-      const c = get();
-      if (!c || !bufs[name]) return false;
+    function playFile(name) {
+      get();
+      const t = files[name];
+      if (!t) return false;
       if (muted) return true;
-      const src = c.createBufferSource(), g = c.createGain();
-      src.buffer = bufs[name]; g.gain.value = vol || 1;
-      src.connect(g); g.connect(c.destination); src.start();
+      const a = t.cloneNode();
+      a.volume = 1;
+      const pr = a.play();
+      if (pr && pr.catch) pr.catch(() => {});
       return true;
     }
     function noiseBuf(c, dur, pw) {
@@ -103,15 +114,16 @@
         try { localStorage.setItem("ic_mute", muted ? "1" : "0"); } catch (e) {}
         return muted;
       },
-      move() { if (!playFile("move")) wood(0, 0.5, 250); },
+      move(mine) { if (!playFile(mine === false ? "move-opponent" : "move-self") && !playFile("move-self")) wood(0, 0.5, 250); },
+      illegal() { if (!playFile("illegal")) wood(0, 0.25, 130); },
       capture() { if (!playFile("capture")) { wood(0, 0.7, 200); wood(0.045, 0.45, 160); } },
       castle() { if (!playFile("castle")) { wood(0, 0.5, 250); wood(0.16, 0.5, 290); } },
-      check() { if (!playFile("check")) { wood(0, 0.55, 230); tone(0.05, 740, 0.22, 0.08, "sine"); } },
+      check() { if (!playFile("move-check")) { wood(0, 0.55, 230); tone(0.05, 740, 0.22, 0.08, "sine"); } },
       promote() { if (!playFile("promote")) { wood(0, 0.5, 250); [523, 659, 784, 1047].forEach((f, i) => tone(0.08 + i * 0.07, f, 0.2, 0.09)); } },
-      start() { if (!playFile("start")) { wood(0, 0.45, 240); wood(0.13, 0.45, 280); } },
-      win() { if (!playFile("win")) [523, 659, 784, 1047].forEach((f, i) => tone(i * 0.12, f, 0.35, 0.14)); },
-      lose() { if (!playFile("lose")) [392, 330, 262, 196].forEach((f, i) => tone(i * 0.16, f, 0.4, 0.14, "sine")); },
-      draw() { if (!playFile("draw")) { tone(0, 440, 0.3, 0.12); tone(0.18, 440, 0.4, 0.12); } }
+      start() { if (!playFile("game-start")) { wood(0, 0.45, 240); wood(0.13, 0.45, 280); } },
+      win() { if (!playFile("game-win-long")) [523, 659, 784, 1047].forEach((f, i) => tone(i * 0.12, f, 0.35, 0.14)); },
+      lose() { if (!playFile("game-lose-long")) [392, 330, 262, 196].forEach((f, i) => tone(i * 0.16, f, 0.4, 0.14, "sine")); },
+      draw() { if (!playFile("game-draw")) { tone(0, 440, 0.3, 0.12); tone(0.18, 440, 0.4, 0.12); } }
     };
   })();
 
@@ -206,7 +218,7 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=6");
+      worker = new Worker("js/worker.js?v=7");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId); };
     } catch (err) { worker = null; }
@@ -386,7 +398,7 @@
     else if (m.flag === E.FLAG.Promotion) Sound.promote();
     else if (m.flag === E.FLAG.CastleKing || m.flag === E.FLAG.CastleQueen) Sound.castle();
     else if (took) Sound.capture();
-    else Sound.move();
+    else Sound.move(wasWhite === humanWhite);
   }
 
   function dropEl(el) {
@@ -624,6 +636,7 @@
     if (dragMoved && to !== dragFrom) {
       const targets = legalSel.filter(m => m.to === to);
       if (targets.length > 0) { chooseMove(targets); return; }
+      Sound.illegal();
     }
     const { x, y } = xy(dragFrom);
     el.style.left = (x * 12.5) + "%"; el.style.top = (y * 12.5) + "%";

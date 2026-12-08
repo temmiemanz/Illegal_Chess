@@ -4,70 +4,88 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Illegal Chess</title>
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
-<div class="app">
-  <div class="brand">
-    <div class="logo">&#9822;</div>
-    <div>
-      <h1>ILLEGAL <b>CHESS</b></h1>
-      <div class="tag">Normal chess, for now. The illegal part comes next. &middot; v5</div>
-    </div>
-  </div>
-
-  <div class="layout">
-    <div class="boardwrap">
-      <div class="pcard" id="topCard">
-        <div class="av"><img alt=""></div>
-        <div class="who"><span class="nm">Bot</span><span class="capx"></span></div>
-        <span class="turn"></span>
-      </div>
-
-      <div id="board"></div>
-
-      <div class="pcard" id="botCard">
-        <div class="av"><img alt=""></div>
-        <div class="who"><span class="nm">You</span><span class="capx"></span></div>
-        <span class="turn"></span>
+<div class="shell">
+  <nav class="rail">
+    <div class="brand">
+      <div class="logo">&#9822;</div>
+      <div>
+        <h1>ILLEGAL <b>CHESS</b></h1>
+        <div class="tag">v6</div>
       </div>
     </div>
+    <div class="navlist">
+      <button class="nav on">Bots</button>
+      <button class="nav" disabled>Online <i>Soon</i></button>
+      <button class="nav" disabled>Learn <i>Soon</i></button>
+      <button class="nav" disabled>Quests <i>Soon</i></button>
+      <button class="nav" disabled>Shop <i>Soon</i></button>
+      <button class="nav" disabled>Inventory <i>Soon</i></button>
+      <button class="nav" disabled>Account <i>Soon</i></button>
+    </div>
+  </nav>
 
-    <div class="side">
-      <div class="card">
-        <h2>New game</h2>
-        <label class="fld">Play as</label>
-        <div class="seg" id="sideSeg">
-          <button data-side="w" class="on">White</button>
-          <button data-side="r">Random</button>
-          <button data-side="b">Black</button>
+  <main class="main">
+    <section class="screen" id="screenBots">
+      <h2 class="ptitle">Bots</h2>
+      <p class="psub">Pick a side, then pick who to play.</p>
+      <div class="seg wide" id="sideSeg">
+        <button data-side="w" class="on">White</button>
+        <button data-side="r">Random</button>
+        <button data-side="b">Black</button>
+      </div>
+      <div class="botgrid" id="botGrid"></div>
+    </section>
+
+    <section class="screen hide" id="screenPlay">
+      <div class="layout">
+        <div class="boardwrap">
+          <div class="pcard" id="topCard">
+            <div class="av"><img alt=""></div>
+            <div class="who"><span class="nm">Bot</span><span class="capx"></span></div>
+            <span class="turn"></span>
+          </div>
+
+          <div id="board"></div>
+
+          <div class="pcard" id="botCard">
+            <div class="av"><img alt=""></div>
+            <div class="who"><span class="nm">You</span><span class="capx"></span></div>
+            <span class="turn"></span>
+          </div>
         </div>
-        <label class="fld">Opponent</label>
-        <select id="botSel"></select>
-        <button class="btn" id="newBtn">New Game</button>
-        <div class="row" style="margin-top:12px">
-          <button class="btn ghost" id="undoBtn">Undo</button>
-          <button class="btn ghost" id="resignBtn">Resign</button>
-        </div>
-        <button class="btn ghost" id="muteBtn" style="margin-top:0">Sound: on</button>
-      </div>
 
-      <div class="card">
-        <h2>Game</h2>
-        <div class="status" id="status"></div>
-        <div class="moves" id="moves" style="margin-top:10px"><table><tbody></tbody></table></div>
-        <button class="btn ghost" id="pgnBtn" style="margin-top:10px">Copy PGN</button>
+        <div class="side">
+          <div class="card">
+            <h2>Controls</h2>
+            <button class="btn ghost" id="menuBtn" style="margin-top:0">&larr; Menu</button>
+            <div class="row" style="margin-top:12px">
+              <button class="btn ghost" id="undoBtn">Undo</button>
+              <button class="btn ghost" id="resignBtn">Resign</button>
+            </div>
+            <button class="btn ghost" id="muteBtn" style="margin-top:0">Sound: on</button>
+          </div>
+
+          <div class="card">
+            <h2>Game</h2>
+            <div class="status" id="status"></div>
+            <div class="moves" id="moves" style="margin-top:10px"><table><tbody></tbody></table></div>
+            <button class="btn ghost" id="pgnBtn" style="margin-top:10px">Copy PGN</button>
+          </div>
+        </div>
       </div>
-    </div>
-  </div>
+    </section>
+  </main>
 </div>
 
 <div class="overlay" id="overlay"></div>
 
-<script src="js/pieces-data.js?v=5"></script>
-<script src="js/engine.js?v=5"></script>
-<script src="js/bot.js?v=5"></script>
-<script src="js/notation.js?v=5"></script>
-<script src="js/app.js?v=5"></script>
+<script src="js/pieces-data.js?v=6"></script>
+<script src="js/engine.js?v=6"></script>
+<script src="js/bot.js?v=6"></script>
+<script src="js/notation.js?v=6"></script>
+<script src="js/app.js?v=6"></script>
 </body>
 </html>

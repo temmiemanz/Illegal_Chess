@@ -8,6 +8,7 @@
     ["Nova", 1350, 5], ["Viktor", 1600, 6], ["Saint", 1900, 7], ["Mirror", 2200, 8],
     ["Kaiju", 2500, 8], ["Overlord", 2850, 8]
   ];
+  const BOT_ART = ["wp", "wn", "wb", "wr", "wq", "bn", "bb", "br", "bq", "bk"];
   const GLYPH = { 1: "wp", 2: "wn", 3: "wb", 4: "wr", 5: "wq", 6: "wk" };
   const ART = window.ICPIECES || {};
   function code(p) { const c = GLYPH[ABS(p)]; return p > 0 ? c : "b" + c[1]; }
@@ -184,6 +185,7 @@
   let game = E.startPosition();
   let humanWhite = true;
   let botIndex = 4;
+  let sideChoice = "w";
   let flip = false;
   let selected = -1;
   let legalSel = [];
@@ -204,7 +206,7 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=5");
+      worker = new Worker("js/worker.js?v=6");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId); };
     } catch (err) { worker = null; }
@@ -319,8 +321,8 @@
     }
     const diff = wPts - bPts;
     const name = ROSTER[botIndex][0] + " · " + ROSTER[botIndex][1];
-    const human = { nm: "You", cap: humanWhite ? whiteCapStr : blackCapStr, adv: advStr(humanWhite ? diff : -diff), white: humanWhite };
-    const bot = { nm: name, cap: humanWhite ? blackCapStr : whiteCapStr, adv: advStr(humanWhite ? -diff : diff), white: !humanWhite };
+    const human = { nm: "You", cap: humanWhite ? whiteCapStr : blackCapStr, adv: advStr(humanWhite ? diff : -diff), white: humanWhite, av: humanWhite ? "wk" : "bk" };
+    const bot = { nm: name, cap: humanWhite ? blackCapStr : whiteCapStr, adv: advStr(humanWhite ? -diff : diff), white: !humanWhite, av: BOT_ART[botIndex] };
     fillCard(topCard, bot, isTurn(bot.white));
     fillCard(botCard, human, isTurn(human.white));
   }
@@ -329,7 +331,8 @@
   function fillCard(card, data, active) {
     card.querySelector(".nm").textContent = data.nm;
     card.querySelector(".capx").innerHTML = data.cap + (data.adv ? "<span class='adv'>" + data.adv + "</span>" : "");
-    card.querySelector(".av img").src = ART[data.white ? "wk" : "bk"] || "";
+    card.querySelector(".av img").src = ART[data.av] || "";
+    card.querySelector(".av").classList.toggle("lt", data.av[0] === "b");
     card.classList.toggle("active", active);
   }
 
@@ -554,9 +557,11 @@
     overlay.innerHTML =
       "<div class='modal'><h3>" + title + "</h3><p>" + sub + "</p>" +
       "<button class='btn' id='again'>Rematch</button>" +
-      "<button class='btn ghost' id='close'>Close</button></div>";
+      "<button class='btn ghost' id='toMenu'>Menu</button>" +
+      "<button class='btn ghost' id='close'>Review game</button></div>";
     overlay.classList.add("show");
     document.getElementById("again").onclick = () => { overlay.classList.remove("show"); newGame(); };
+    document.getElementById("toMenu").onclick = showBots;
     document.getElementById("close").onclick = () => overlay.classList.remove("show");
   }
 
@@ -573,9 +578,7 @@
   }
 
   function newGame() {
-    const sideSel = document.querySelector("#sideSeg .on").dataset.side;
-    humanWhite = sideSel === "w" ? true : sideSel === "b" ? false : Math.random() < 0.5;
-    botIndex = parseInt(document.getElementById("botSel").value, 10);
+    humanWhite = sideChoice === "w" ? true : sideChoice === "b" ? false : Math.random() < 0.5;
     flip = !humanWhite;
     game = E.startPosition();
     gen++;
@@ -634,9 +637,9 @@
   }
 
   document.querySelectorAll("#sideSeg button").forEach(b => {
-    b.onclick = () => { document.querySelectorAll("#sideSeg button").forEach(x => x.classList.remove("on")); b.classList.add("on"); };
+    b.onclick = () => { document.querySelectorAll("#sideSeg button").forEach(x => x.classList.remove("on")); b.classList.add("on"); sideChoice = b.dataset.side; };
   });
-  document.getElementById("newBtn").onclick = newGame;
+  document.getElementById("menuBtn").onclick = showBots;
   const muteBtn = document.getElementById("muteBtn");
   function paintMute() { muteBtn.textContent = Sound.isMuted() ? "Sound: off" : "Sound: on"; }
   muteBtn.onclick = () => { Sound.toggle(); paintMute(); Sound.unlock(); };
@@ -691,14 +694,42 @@
     }
   }
 
-  (function () {
-    const sel = document.getElementById("botSel");
-    ROSTER.forEach((b, i) => { const o = document.createElement("option"); o.value = i; o.textContent = b[0] + " — " + b[1]; sel.appendChild(o); });
-    sel.value = 4;
-  })();
+  function tierOf(elo) {
+    return elo < 700 ? "Beginner" : elo < 1300 ? "Casual" : elo < 1800 ? "Club" : elo < 2400 ? "Expert" : "Master";
+  }
+  function buildBotGrid() {
+    const grid = document.getElementById("botGrid");
+    grid.innerHTML = "";
+    ROSTER.forEach((b, i) => {
+      const c = document.createElement("button");
+      c.className = "bot";
+      c.innerHTML = "<span class='disc" + (BOT_ART[i][0] === "b" ? " lt" : "") + "'><img alt='' src='" + (ART[BOT_ART[i]] || "") + "'></span>" +
+        "<span class='bn'>" + b[0] + "</span><span class='be'>" + b[1] + "</span><span class='bt'>" + tierOf(b[1]) + "</span>";
+      c.onclick = () => startGame(i);
+      grid.appendChild(c);
+    });
+  }
+  function showPlay() {
+    document.getElementById("screenBots").classList.add("hide");
+    document.getElementById("screenPlay").classList.remove("hide");
+    document.body.classList.add("playing");
+  }
+  function showBots() {
+    gen++; reqId++; SF.cancel(); thinking = false;
+    overlay.classList.remove("show");
+    document.getElementById("screenPlay").classList.add("hide");
+    document.getElementById("screenBots").classList.remove("hide");
+    document.body.classList.remove("playing");
+  }
+  function startGame(i) {
+    botIndex = i;
+    showPlay();
+    newGame();
+  }
 
   initWorker();
   SF.init();
+  buildBotGrid();
   resetHistory();
   buildSquares();
   render();

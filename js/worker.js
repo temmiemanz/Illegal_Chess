@@ -1,4 +1,4 @@
-importScripts("engine.js", "bot.js");
+importScripts("engine.js?v=4", "bot.js?v=4");
 const E = self.ICEngine, B = self.ICBot;
 let bot = new B.Bot(3);
 self.onmessage = function (e) {

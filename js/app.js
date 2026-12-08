@@ -118,13 +118,15 @@
   let gen = 0;
   let thinkStart = 0;
   let resultTag = "*";
+  let replyGen = -1;
   const pieceEls = {};
   let worker = null;
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js");
+      worker = new Worker("js/worker.js?v=4");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
+      worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], gen); };
     } catch (err) { worker = null; }
   }
 
@@ -333,11 +335,21 @@
     if (isLive()) setStatus(ROSTER[botIndex][0] + " is thinking…");
     const level = ROSTER[botIndex][2];
     const g1 = gen;
-    if (worker) worker.postMessage({ fen: game.toFen(), level, gen: g1 });
-    else setTimeout(() => { const b = new window.ICBot.Bot(level); onBotMove(b.choose(game.clone()), g1); }, 30);
+    if (worker) {
+      worker.postMessage({ fen: game.toFen(), level, gen: g1 });
+      setTimeout(() => { if (thinking && g1 === gen && replyGen !== g1) { worker = null; runInline(level, g1); } }, 6000);
+    } else runInline(level, g1);
+  }
+  function runInline(level, g1) {
+    setTimeout(() => {
+      if (g1 !== gen || replyGen === g1) return;
+      const b = new window.ICBot.Bot(level);
+      onBotMove(b.choose(game.clone()), g1);
+    }, 30);
   }
   function onBotMove(m, g1) {
-    if (g1 !== gen) return;
+    if (g1 !== gen || replyGen === g1) return;
+    replyGen = g1;
     const wait = Math.max(0, 450 - (Date.now() - thinkStart));
     setTimeout(() => {
       if (g1 !== gen) return;
@@ -536,7 +548,14 @@
     else if (e.key === "End") { goView(plies.length); e.preventDefault(); }
   });
   document.getElementById("pgnBtn").onclick = copyPgn;
-  document.addEventListener("pointerdown", () => Sound.unlock(), { once: true });
+  const unlockEvents = ["pointerdown", "click", "touchend", "keydown"];
+  function tryUnlock() {
+    const c = Sound.unlock();
+    if (c && c.state === "running") unlockEvents.forEach(ev => document.removeEventListener(ev, tryUnlock));
+  }
+  unlockEvents.forEach(ev => document.addEventListener(ev, tryUnlock));
+  window.addEventListener("error", e => setStatus("Error: " + e.message + " (" + (e.filename || "").split("/").pop() + ":" + e.lineno + ")", true));
+  window.addEventListener("unhandledrejection", e => setStatus("Error: " + (e.reason && e.reason.message ? e.reason.message : e.reason), true));
   document.getElementById("resignBtn").onclick = () => {
     if (gameOver) return; gameOver = true;
     resultTag = humanWhite ? "0-1" : "1-0";

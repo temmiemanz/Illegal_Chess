@@ -129,7 +129,9 @@ select {
 .moves table { width: 100%; border-collapse: collapse; }
 .moves td { padding: 4px 6px; }
 .moves td.n { color: var(--sub); width: 28px; }
-.moves td.m { cursor: default; border-radius: 5px; }
+.moves td.m { cursor: pointer; border-radius: 5px; }
+.moves td.m:hover { background: var(--panel2); }
+.moves td.m.cur { background: var(--green); color: #10210a; font-weight: 700; }
 .status { font-size: 14px; color: var(--sub); min-height: 20px; }
 .status.b { color: var(--ink); font-weight: 700; }
 

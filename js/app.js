@@ -108,16 +108,23 @@
   let flip = false;
   let selected = -1;
   let legalSel = [];
-  let lastMove = null;
   let thinking = false;
   let gameOver = false;
+  let plies = [];
+  let snaps = [];
+  let keys = [];
+  let viewPly = 0;
+  let viewCache = null;
+  let gen = 0;
+  let thinkStart = 0;
+  let resultTag = "*";
   const pieceEls = {};
   let worker = null;
 
   function initWorker() {
     try {
       worker = new Worker("js/worker.js");
-      worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move); };
+      worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
     } catch (err) { worker = null; }
   }
 
@@ -167,10 +174,20 @@
     return d;
   }
 
+  function posKey(g) { const f = g.toFen().split(" "); return f[0] + " " + f[1] + " " + f[2]; }
+  function resetHistory() { plies = []; snaps = [game.toFen()]; keys = [posKey(game)]; viewPly = 0; viewCache = null; }
+  function isLive() { return viewPly === plies.length; }
+  function viewState() {
+    if (isLive()) return game;
+    if (!viewCache || viewCache.ply !== viewPly) viewCache = { ply: viewPly, st: new E.State().loadFen(snaps[viewPly]) };
+    return viewCache.st;
+  }
+
   function renderPieces() {
     const seen = {};
+    const st = viewState();
     for (let s = 0; s < 64; s++) {
-      const p = game.sq[s];
+      const p = st.sq[s];
       if (p === 0) continue;
       seen[s] = true;
       let el = pieceEls[s];
@@ -187,7 +204,8 @@
   function renderHighlights() {
     clearLayer("hl");
     for (const k in pieceEls) pieceEls[k].classList.toggle("lift", +k === selected);
-    if (lastMove) { addHl(lastMove.from, "last"); addHl(lastMove.to, "last"); }
+    const st = viewState();
+    if (viewPly > 0) { const lm = plies[viewPly - 1].mv; addHl(lm.from, "last"); addHl(lm.to, "last"); }
     if (selected >= 0) {
       addHl(selected, "sel");
       for (const m of legalSel) {
@@ -195,18 +213,19 @@
         else addHl(m.to, "dot");
       }
     }
-    if (!gameOver && E.inCheck(game, game.wtm)) {
-      const ks = game.kingSquare ? game.kingSquare(game.wtm) : -1;
+    if ((!gameOver || !isLive()) && E.inCheck(st, st.wtm)) {
+      const ks = st.kingSquare(st.wtm);
       if (ks >= 0) addHl(ks, "check");
     }
   }
 
-  function render() { renderPieces(); renderHighlights(); updateCards(); }
+  function render() { renderPieces(); renderHighlights(); updateCards(); markCurrent(); }
 
   function updateCards() {
     const start = { 1: 8, 2: 2, 3: 2, 4: 2, 5: 1 };
     const wc = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, bc = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-    for (let s = 0; s < 64; s++) { const p = game.sq[s]; const t = ABS(p); if (t >= 1 && t <= 5) { if (p > 0) wc[t]++; else bc[t]++; } }
+    const vs = viewState();
+    for (let s = 0; s < 64; s++) { const p = vs.sq[s]; const t = ABS(p); if (t >= 1 && t <= 5) { if (p > 0) wc[t]++; else bc[t]++; } }
     const VAL = { 1: 1, 2: 3, 3: 3, 4: 5, 5: 9 };
     const GY = { 1: "♙", 2: "♘", 3: "♗", 4: "♖", 5: "♕" };
     let wPts = 0, bPts = 0, whiteCapStr = "", blackCapStr = "";
@@ -224,7 +243,7 @@
     fillCard(botCard, human, isTurn(human.white));
   }
   function advStr(d) { return d > 0 ? " +" + d : ""; }
-  function isTurn(white) { return !gameOver && game.wtm === white; }
+  function isTurn(white) { return !gameOver && isLive() && game.wtm === white; }
   function fillCard(card, data, active) {
     card.querySelector(".nm").textContent = data.nm;
     card.querySelector(".capx").innerHTML = data.cap + (data.adv ? "<span class='adv'>" + data.adv + "</span>" : "");
@@ -232,7 +251,7 @@
     card.classList.toggle("active", active);
   }
 
-  function humanToMove() { return !gameOver && !thinking && game.wtm === humanWhite; }
+  function humanToMove() { return !gameOver && !thinking && isLive() && game.wtm === humanWhite; }
 
   function onSquareClick(s) {
     if (!humanToMove()) return;
@@ -260,19 +279,24 @@
     pushMove(m);
     selected = -1; legalSel = [];
     render();
-    if (!checkEnd()) setTimeout(botTurn, 220);
+    const g0 = gen;
+    if (!checkEnd()) setTimeout(() => botTurn(g0), 220);
   }
 
   function pushMove(m) {
+    if (!isLive()) { viewPly = plies.length; renderPieces(); }
     const san = N.toSan(game, m);
     const num = game.full;
     const wasWhite = game.wtm;
     const epSq = m.flag === E.FLAG.EnPassant ? (wasWhite ? m.to - 8 : m.to + 8) : -1;
     const took = game.sq[m.to] !== 0 || epSq >= 0;
     game.make(m);
-    lastMove = m;
+    plies.push({ mv: m, san, white: wasWhite });
+    snaps.push(game.toFen());
+    keys.push(posKey(game));
+    viewPly = plies.length;
     shiftPieces(m, epSq);
-    addMoveRow(num, wasWhite, san);
+    addMoveRow(num, wasWhite, san, plies.length);
     if (E.inCheck(game, game.wtm)) Sound.check();
     else if (m.flag === E.FLAG.Promotion) Sound.promote();
     else if (m.flag === E.FLAG.CastleKing || m.flag === E.FLAG.CastleQueen) Sound.castle();
@@ -300,52 +324,108 @@
     else if (m.flag === E.FLAG.CastleQueen) relocate(m.to - 2, m.to + 1);
   }
 
-  function botTurn() {
-    if (gameOver) return;
+  function botTurn(g0) {
+    if (g0 !== undefined && g0 !== gen) return;
+    if (gameOver || thinking) return;
     if (game.wtm === humanWhite) return;
     thinking = true;
-    setStatus(ROSTER[botIndex][0] + " is thinking…");
+    thinkStart = Date.now();
+    if (isLive()) setStatus(ROSTER[botIndex][0] + " is thinking…");
     const level = ROSTER[botIndex][2];
-    if (worker) worker.postMessage({ fen: game.toFen(), level });
-    else setTimeout(() => { const b = new window.ICBot.Bot(level); onBotMove(b.choose(game)); }, 20);
+    const g1 = gen;
+    if (worker) worker.postMessage({ fen: game.toFen(), level, gen: g1 });
+    else setTimeout(() => { const b = new window.ICBot.Bot(level); onBotMove(b.choose(game.clone()), g1); }, 30);
   }
-  function onBotMove(m) {
-    thinking = false;
-    if (gameOver || !m) { setStatus(""); return; }
-    const mv = E.mv(m.from, m.to, m.flag, m.promo);
-    pushMove(mv);
-    render();
-    checkEnd();
-    if (!gameOver) setStatus("");
+  function onBotMove(m, g1) {
+    if (g1 !== gen) return;
+    const wait = Math.max(0, 450 - (Date.now() - thinkStart));
+    setTimeout(() => {
+      if (g1 !== gen) return;
+      thinking = false;
+      if (gameOver || !m) { liveStatus(); return; }
+      pushMove(E.mv(m.from, m.to, m.flag, m.promo));
+      selected = -1; legalSel = [];
+      render();
+      checkEnd();
+    }, wait);
   }
 
-  function addMoveRow(num, white, san) {
+  function addMoveRow(num, white, san, ply) {
     const tbody = movesEl.querySelector("tbody");
+    let tr;
     if (white) {
-      const tr = document.createElement("tr");
-      tr.innerHTML = "<td class='n'>" + num + ".</td><td class='m'>" + san + "</td><td class='m'></td>";
+      tr = document.createElement("tr");
+      tr.innerHTML = "<td class='n'>" + num + ".</td><td class='m'></td><td class='m'></td>";
       tbody.appendChild(tr);
     } else {
-      let tr = tbody.lastElementChild;
+      tr = tbody.lastElementChild;
       if (!tr) { tr = document.createElement("tr"); tr.innerHTML = "<td class='n'>" + num + ".</td><td class='m'></td><td class='m'></td>"; tbody.appendChild(tr); }
-      tr.children[2].textContent = san;
     }
+    const td = tr.children[white ? 1 : 2];
+    td.textContent = san;
+    td.dataset.ply = ply;
     movesEl.scrollTop = movesEl.scrollHeight;
+  }
+  function rebuildMoves() {
+    movesEl.querySelector("tbody").innerHTML = "";
+    plies.forEach((pl, i) => addMoveRow(Math.floor(i / 2) + 1, pl.white, pl.san, i + 1));
+  }
+  function markCurrent() {
+    movesEl.querySelectorAll("td.m").forEach(td => td.classList.toggle("cur", +td.dataset.ply === viewPly));
+    const cur = movesEl.querySelector("td.cur");
+    if (cur) { const top = cur.offsetTop, h = movesEl.clientHeight; if (top < movesEl.scrollTop || top > movesEl.scrollTop + h - 30) movesEl.scrollTop = top - h / 2; }
+  }
+  function goView(n) {
+    n = Math.max(0, Math.min(plies.length, n));
+    if (n === viewPly) return;
+    viewPly = n;
+    selected = -1; legalSel = [];
+    render();
+    if (isLive()) liveStatus();
+    else setStatus("Move " + n + " of " + plies.length + " — press End or click the last move to resume.");
+  }
+  function liveStatus() {
+    if (gameOver) return;
+    const st = E.status(game);
+    if (thinking) setStatus(ROSTER[botIndex][0] + " is thinking…");
+    else if (st === E.RESULT.Check) setStatus("Check!", true);
+    else setStatus(game.wtm === humanWhite ? "Your move." : "");
+  }
+  function undo() {
+    if (thinking) return;
+    const n = game.wtm === humanWhite ? 2 : 1;
+    const min = humanWhite ? 0 : 1;
+    if (plies.length - n < min) return;
+    gen++;
+    for (let i = 0; i < n; i++) game.unmake();
+    plies.length -= n; snaps.length -= n; keys.length -= n;
+    viewPly = plies.length; viewCache = null;
+    gameOver = false; resultTag = "*";
+    selected = -1; legalSel = [];
+    overlay.classList.remove("show");
+    rebuildMoves();
+    render();
+    liveStatus();
   }
 
   function checkEnd() { return applyStatus(E.status(game)); }
   function applyStatus(st) {
     renderHighlights();
+    if (st !== E.RESULT.Checkmate && st !== E.RESULT.Stalemate) {
+      const last = keys[keys.length - 1];
+      if (keys.filter(k => k === last).length >= 3) { gameOver = true; resultTag = "1/2-1/2"; endScreen("Draw", "Threefold repetition.", "draw"); return true; }
+    }
     if (st === E.RESULT.Checkmate) {
       gameOver = true;
       const winner = game.wtm ? "Black" : "White";
+      resultTag = winner === "White" ? "1-0" : "0-1";
       const youWon = (winner === "White") === humanWhite;
       endScreen(youWon ? "You win!" : "Checkmate", winner + " wins by checkmate.", youWon ? "win" : "lose");
       return true;
     }
-    if (st === E.RESULT.Stalemate) { gameOver = true; endScreen("Draw", "Stalemate — no legal moves."); return true; }
-    if (st === E.RESULT.DrawFifty) { gameOver = true; endScreen("Draw", "Fifty-move rule."); return true; }
-    if (st === E.RESULT.DrawMaterial) { gameOver = true; endScreen("Draw", "Insufficient material."); return true; }
+    if (st === E.RESULT.Stalemate) { gameOver = true; resultTag = "1/2-1/2"; endScreen("Draw", "Stalemate — no legal moves."); return true; }
+    if (st === E.RESULT.DrawFifty) { gameOver = true; resultTag = "1/2-1/2"; endScreen("Draw", "Fifty-move rule."); return true; }
+    if (st === E.RESULT.DrawMaterial) { gameOver = true; resultTag = "1/2-1/2"; endScreen("Draw", "Insufficient material."); return true; }
     if (st === E.RESULT.Check) setStatus("Check!", true);
     else setStatus(game.wtm === humanWhite ? "Your move." : "");
     return false;
@@ -381,14 +461,19 @@
     botIndex = parseInt(document.getElementById("botSel").value, 10);
     flip = !humanWhite;
     game = E.startPosition();
+    gen++;
+    resultTag = "*";
+    resetHistory();
     for (const k in pieceEls) { pieceEls[k].remove(); delete pieceEls[k]; }
-    selected = -1; legalSel = []; lastMove = null; gameOver = false; thinking = false;
+    selected = -1; legalSel = []; gameOver = false; thinking = false;
+    overlay.classList.remove("show");
     movesEl.querySelector("tbody").innerHTML = "";
     buildSquares();
     render();
     setStatus(humanWhite ? "Your move." : "");
     Sound.start();
-    if (!humanWhite) setTimeout(botTurn, 300);
+    const g0 = gen;
+    if (!humanWhite) setTimeout(() => botTurn(g0), 300);
   }
 
   let dragEl = null, dragFrom = -1, dragMoved = false;
@@ -437,11 +522,48 @@
   function paintMute() { muteBtn.textContent = Sound.isMuted() ? "Sound: off" : "Sound: on"; }
   muteBtn.onclick = () => { Sound.toggle(); paintMute(); Sound.unlock(); };
   paintMute();
+  document.getElementById("undoBtn").onclick = undo;
+  boardEl.addEventListener("contextmenu", e => e.preventDefault());
+  movesEl.addEventListener("click", e => {
+    const td = e.target.closest("td.m");
+    if (td && td.dataset.ply) goView(+td.dataset.ply);
+  });
+  document.addEventListener("keydown", e => {
+    if (e.target && /select|input|textarea/i.test(e.target.tagName)) return;
+    if (e.key === "ArrowLeft") { goView(viewPly - 1); e.preventDefault(); }
+    else if (e.key === "ArrowRight") { goView(viewPly + 1); e.preventDefault(); }
+    else if (e.key === "Home") { goView(0); e.preventDefault(); }
+    else if (e.key === "End") { goView(plies.length); e.preventDefault(); }
+  });
+  document.getElementById("pgnBtn").onclick = copyPgn;
   document.addEventListener("pointerdown", () => Sound.unlock(), { once: true });
   document.getElementById("resignBtn").onclick = () => {
     if (gameOver) return; gameOver = true;
+    resultTag = humanWhite ? "0-1" : "1-0";
     endScreen("Resigned", (humanWhite ? "White" : "Black") + " resigned.", "lose");
   };
+
+  function pgnText() {
+    const d = new Date();
+    const pad = n => (n < 10 ? "0" : "") + n;
+    const bot = ROSTER[botIndex][0];
+    let out = '[Event "Illegal Chess"]\n[Site "temmiemanz.github.io/Illegal_Chess"]\n[Date "' + d.getFullYear() + "." + pad(d.getMonth() + 1) + "." + pad(d.getDate()) + '"]\n';
+    out += '[White "' + (humanWhite ? "You" : bot) + '"]\n[Black "' + (humanWhite ? bot : "You") + '"]\n[Result "' + resultTag + '"]\n\n';
+    let line = "";
+    plies.forEach((pl, i) => { if (i % 2 === 0) line += (i / 2 + 1) + ". "; line += pl.san + " "; });
+    return out + line + resultTag + "\n";
+  }
+  function copyPgn() {
+    const text = pgnText();
+    const done = () => { const t = statusEl.textContent, b = statusEl.classList.contains("b"); setStatus("PGN copied.", true); setTimeout(() => setStatus(t, b), 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, done);
+    else {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } catch (e) {}
+      ta.remove(); done();
+    }
+  }
 
   (function () {
     const sel = document.getElementById("botSel");
@@ -450,6 +572,7 @@
   })();
 
   initWorker();
+  resetHistory();
   buildSquares();
   render();
   setStatus("Your move.");

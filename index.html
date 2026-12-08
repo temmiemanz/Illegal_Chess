@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Illegal Chess</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <div class="brand">
+    <div class="logo">&#9822;</div>
+    <div>
+      <h1>ILLEGAL <b>CHESS</b></h1>
+      <div class="tag">Normal chess, for now. The illegal part comes next.</div>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div class="boardwrap">
+      <div class="pcard" id="topCard">
+        <div class="av"><img alt=""></div>
+        <div class="who"><span class="nm">Bot</span><span class="capx"></span></div>
+        <span class="turn"></span>
+      </div>
+
+      <div id="board"></div>
+
+      <div class="pcard" id="botCard">
+        <div class="av"><img alt=""></div>
+        <div class="who"><span class="nm">You</span><span class="capx"></span></div>
+        <span class="turn"></span>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card">
+        <h2>New game</h2>
+        <label class="fld">Play as</label>
+        <div class="seg" id="sideSeg">
+          <button data-side="w" class="on">White</button>
+          <button data-side="r">Random</button>
+          <button data-side="b">Black</button>
+        </div>
+        <label class="fld">Opponent</label>
+        <select id="botSel"></select>
+        <button class="btn" id="newBtn">New Game</button>
+        <div class="row" style="margin-top:12px">
+          <button class="btn ghost" id="flipBtn">Flip</button>
+          <button class="btn ghost" id="resignBtn">Resign</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Game</h2>
+        <div class="status" id="status"></div>
+        <div class="moves" id="moves" style="margin-top:10px"><table><tbody></tbody></table></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay"></div>
+
+<script src="js/pieces-data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/bot.js"></script>
+<script src="js/notation.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

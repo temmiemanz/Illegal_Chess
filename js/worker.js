@@ -1,0 +1,10 @@
+importScripts("engine.js", "bot.js");
+const E = self.ICEngine, B = self.ICBot;
+let bot = new B.Bot(3);
+self.onmessage = function (e) {
+  const { fen, level } = e.data;
+  bot.level = level;
+  const g = new E.State().loadFen(fen);
+  const m = bot.choose(g);
+  self.postMessage({ move: m });
+};

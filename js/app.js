@@ -1,0 +1,339 @@
+(function () {
+  "use strict";
+  const E = window.ICEngine, N = window.ICNotation;
+  const OF = E.OF, FILE = E.FILE, RANK = E.RANK, ABS = E.ABS;
+
+  const ROSTER = [
+    ["Pip", 350, 1], ["Scout", 600, 2], ["Dusty", 850, 3], ["Marlowe", 1100, 4],
+    ["Nova", 1350, 5], ["Viktor", 1600, 6], ["Saint", 1900, 7], ["Mirror", 2200, 8],
+    ["Kaiju", 2500, 8], ["Overlord", 2850, 8]
+  ];
+  const GLYPH = { 1: "wp", 2: "wn", 3: "wb", 4: "wr", 5: "wq", 6: "wk" };
+  const ART = window.ICPIECES || {};
+  function code(p) { const c = GLYPH[ABS(p)]; return p > 0 ? c : "b" + c[1]; }
+  function img(p) { return ART[code(p)] || ""; }
+
+  const boardEl = document.getElementById("board");
+  const movesEl = document.getElementById("moves");
+  const statusEl = document.getElementById("status");
+  const topCard = document.getElementById("topCard");
+  const botCard = document.getElementById("botCard");
+  const overlay = document.getElementById("overlay");
+
+  let game = E.startPosition();
+  let humanWhite = true;
+  let botIndex = 4;
+  let flip = false;
+  let selected = -1;
+  let legalSel = [];
+  let lastMove = null;
+  let thinking = false;
+  let gameOver = false;
+  const pieceEls = {};
+  let worker = null;
+
+  function initWorker() {
+    try {
+      worker = new Worker("js/worker.js");
+      worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move); };
+    } catch (err) { worker = null; }
+  }
+
+  function xy(s) {
+    const f = FILE(s), r = RANK(s);
+    const x = flip ? (7 - f) : f;
+    const y = flip ? r : (7 - r);
+    return { x, y };
+  }
+  function squareAt(px, py) {
+    const rect = boardEl.getBoundingClientRect();
+    let cx = Math.floor((px - rect.left) / rect.width * 8);
+    let cy = Math.floor((py - rect.top) / rect.height * 8);
+    cx = Math.max(0, Math.min(7, cx)); cy = Math.max(0, Math.min(7, cy));
+    const f = flip ? (7 - cx) : cx;
+    const r = flip ? cy : (7 - cy);
+    return OF(f, r);
+  }
+
+  function buildSquares() {
+    boardEl.querySelectorAll(".sqr").forEach(e => e.remove());
+    for (let s = 0; s < 64; s++) {
+      const { x, y } = xy(s);
+      const d = document.createElement("div");
+      const light = (FILE(s) + RANK(s)) % 2 === 1;
+      d.className = "sqr " + (light ? "l" : "d");
+      d.style.left = (x * 12.5) + "%";
+      d.style.top = (y * 12.5) + "%";
+      if ((flip && x === 7) || (!flip && x === 0)) {
+        const rc = document.createElement("span"); rc.className = "coord r"; rc.textContent = RANK(s) + 1; d.appendChild(rc);
+      }
+      if ((flip && y === 0) || (!flip && y === 7)) {
+        const fc = document.createElement("span"); fc.className = "coord f"; fc.textContent = String.fromCharCode(97 + FILE(s)); d.appendChild(fc);
+      }
+      boardEl.appendChild(d);
+    }
+  }
+
+  function clearLayer(cls) { boardEl.querySelectorAll("." + cls).forEach(e => e.remove()); }
+  function addHl(s, cls) {
+    const { x, y } = xy(s);
+    const d = document.createElement("div");
+    d.className = "hl " + cls;
+    d.style.left = (x * 12.5) + "%";
+    d.style.top = (y * 12.5) + "%";
+    boardEl.appendChild(d);
+    return d;
+  }
+
+  function renderPieces() {
+    const seen = {};
+    for (let s = 0; s < 64; s++) {
+      const p = game.sq[s];
+      if (p === 0) continue;
+      seen[s] = true;
+      let el = pieceEls[s];
+      if (!el) { el = document.createElement("div"); el.className = "pc"; boardEl.appendChild(el); pieceEls[s] = el; }
+      el.style.backgroundImage = "url('" + img(p) + "')";
+      const { x, y } = xy(s);
+      el.style.left = (x * 12.5) + "%";
+      el.style.top = (y * 12.5) + "%";
+      el.dataset.sq = s;
+    }
+    for (const k in pieceEls) { if (!seen[k]) { pieceEls[k].remove(); delete pieceEls[k]; } }
+  }
+
+  function renderHighlights() {
+    clearLayer("hl");
+    if (lastMove) { addHl(lastMove.from, "last"); addHl(lastMove.to, "last"); }
+    if (selected >= 0) {
+      addHl(selected, "sel");
+      for (const m of legalSel) {
+        if (game.sq[m.to] !== 0 || m.flag === E.FLAG.EnPassant) addHl(m.to, "cap");
+        else addHl(m.to, "dot");
+      }
+    }
+    if (!gameOver && E.inCheck(game, game.wtm)) {
+      const ks = game.kingSquare ? game.kingSquare(game.wtm) : -1;
+      if (ks >= 0) addHl(ks, "check");
+    }
+  }
+
+  function render() { renderPieces(); renderHighlights(); updateCards(); }
+
+  function updateCards() {
+    const start = { 1: 8, 2: 2, 3: 2, 4: 2, 5: 1 };
+    const wc = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, bc = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    for (let s = 0; s < 64; s++) { const p = game.sq[s]; const t = ABS(p); if (t >= 1 && t <= 5) { if (p > 0) wc[t]++; else bc[t]++; } }
+    const VAL = { 1: 1, 2: 3, 3: 3, 4: 5, 5: 9 };
+    const GY = { 1: "♙", 2: "♘", 3: "♗", 4: "♖", 5: "♕" };
+    let wPts = 0, bPts = 0, whiteCapStr = "", blackCapStr = "";
+    for (let t = 1; t <= 5; t++) {
+      const wMiss = start[t] - wc[t], bMiss = start[t] - bc[t];
+      for (let i = 0; i < bMiss; i++) whiteCapStr += GY[t];
+      for (let i = 0; i < wMiss; i++) blackCapStr += GY[t];
+      wPts += bMiss * VAL[t]; bPts += wMiss * VAL[t];
+    }
+    const diff = wPts - bPts;
+    const name = ROSTER[botIndex][0] + " · " + ROSTER[botIndex][1];
+    const human = { nm: "You", cap: humanWhite ? whiteCapStr : blackCapStr, adv: advStr(humanWhite ? diff : -diff), white: humanWhite };
+    const bot = { nm: name, cap: humanWhite ? blackCapStr : whiteCapStr, adv: advStr(humanWhite ? -diff : diff), white: !humanWhite };
+    fillCard(topCard, bot, isTurn(bot.white));
+    fillCard(botCard, human, isTurn(human.white));
+  }
+  function advStr(d) { return d > 0 ? " +" + d : ""; }
+  function isTurn(white) { return !gameOver && game.wtm === white; }
+  function fillCard(card, data, active) {
+    card.querySelector(".nm").textContent = data.nm;
+    card.querySelector(".capx").innerHTML = data.cap + (data.adv ? "<span class='adv'>" + data.adv + "</span>" : "");
+    card.querySelector(".av img").src = ART[data.white ? "wk" : "bk"] || "";
+    card.classList.toggle("active", active);
+  }
+
+  function humanToMove() { return !gameOver && !thinking && game.wtm === humanWhite; }
+
+  function onSquareClick(s) {
+    if (!humanToMove()) return;
+    const p = game.sq[s];
+    if (selected >= 0) {
+      const targets = legalSel.filter(m => m.to === s);
+      if (targets.length > 0) { chooseMove(targets); return; }
+    }
+    if (p !== 0 && (p > 0) === humanWhite) {
+      selected = s;
+      legalSel = E.generateLegal(game).filter(m => m.from === s);
+      renderHighlights();
+    } else { selected = -1; legalSel = []; renderHighlights(); }
+  }
+
+  function chooseMove(targets) {
+    if (targets.length === 1) { applyHuman(targets[0]); return; }
+    showPromo(targets[0].to > targets[0].from ? humanWhite : humanWhite, promo => {
+      const m = targets.find(t => t.promo === promo) || targets[0];
+      applyHuman(m);
+    });
+  }
+
+  function applyHuman(m) {
+    pushMove(m);
+    selected = -1; legalSel = [];
+    render();
+    if (!checkEnd()) setTimeout(botTurn, 220);
+  }
+
+  function pushMove(m) {
+    const san = N.toSan(game, m);
+    const num = game.full;
+    const wasWhite = game.wtm;
+    game.make(m);
+    lastMove = m;
+    addMoveRow(num, wasWhite, san);
+  }
+
+  function botTurn() {
+    if (gameOver) return;
+    if (game.wtm === humanWhite) return;
+    thinking = true;
+    setStatus(ROSTER[botIndex][0] + " is thinking…");
+    const level = ROSTER[botIndex][2];
+    if (worker) worker.postMessage({ fen: game.toFen(), level });
+    else setTimeout(() => { const b = new window.ICBot.Bot(level); onBotMove(b.choose(game)); }, 20);
+  }
+  function onBotMove(m) {
+    thinking = false;
+    if (gameOver || !m) { setStatus(""); return; }
+    const mv = E.mv(m.from, m.to, m.flag, m.promo);
+    pushMove(mv);
+    render();
+    checkEnd();
+    if (!gameOver) setStatus("");
+  }
+
+  function addMoveRow(num, white, san) {
+    const tbody = movesEl.querySelector("tbody");
+    if (white) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td class='n'>" + num + ".</td><td class='m'>" + san + "</td><td class='m'></td>";
+      tbody.appendChild(tr);
+    } else {
+      let tr = tbody.lastElementChild;
+      if (!tr) { tr = document.createElement("tr"); tr.innerHTML = "<td class='n'>" + num + ".</td><td class='m'></td><td class='m'></td>"; tbody.appendChild(tr); }
+      tr.children[2].textContent = san;
+    }
+    movesEl.scrollTop = movesEl.scrollHeight;
+  }
+
+  function checkEnd() { return applyStatus(E.status(game)); }
+  function applyStatus(st) {
+    renderHighlights();
+    if (st === E.RESULT.Checkmate) {
+      gameOver = true;
+      const winner = game.wtm ? "Black" : "White";
+      const youWon = (winner === "White") === humanWhite;
+      endScreen(youWon ? "You win!" : "Checkmate", winner + " wins by checkmate.");
+      return true;
+    }
+    if (st === E.RESULT.Stalemate) { gameOver = true; endScreen("Draw", "Stalemate — no legal moves."); return true; }
+    if (st === E.RESULT.DrawFifty) { gameOver = true; endScreen("Draw", "Fifty-move rule."); return true; }
+    if (st === E.RESULT.DrawMaterial) { gameOver = true; endScreen("Draw", "Insufficient material."); return true; }
+    if (st === E.RESULT.Check) setStatus("Check!", true);
+    else setStatus(game.wtm === humanWhite ? "Your move." : "");
+    return false;
+  }
+  function setStatus(t, bold) { statusEl.textContent = t; statusEl.classList.toggle("b", !!bold); }
+
+  function endScreen(title, sub) {
+    overlay.innerHTML =
+      "<div class='modal'><h3>" + title + "</h3><p>" + sub + "</p>" +
+      "<button class='btn' id='again'>Rematch</button>" +
+      "<button class='btn ghost' id='close'>Close</button></div>";
+    overlay.classList.add("show");
+    document.getElementById("again").onclick = () => { overlay.classList.remove("show"); newGame(); };
+    document.getElementById("close").onclick = () => overlay.classList.remove("show");
+  }
+
+  function showPromo(white, cb) {
+    overlay.innerHTML = "<div class='modal'><h3>Promote</h3><div class='promo'></div></div>";
+    const row = overlay.querySelector(".promo");
+    [5, 4, 3, 2].forEach(t => {
+      const b = document.createElement("button");
+      b.style.backgroundImage = "url('" + (ART[(humanWhite ? "w" : "b") + GLYPH[t][1]] || "") + "')";
+      b.onclick = () => { overlay.classList.remove("show"); cb(t); };
+      row.appendChild(b);
+    });
+    overlay.classList.add("show");
+  }
+
+  function newGame() {
+    const sideSel = document.querySelector("#sideSeg .on").dataset.side;
+    humanWhite = sideSel === "w" ? true : sideSel === "b" ? false : Math.random() < 0.5;
+    botIndex = parseInt(document.getElementById("botSel").value, 10);
+    flip = !humanWhite;
+    game = E.startPosition();
+    for (const k in pieceEls) { pieceEls[k].remove(); delete pieceEls[k]; }
+    selected = -1; legalSel = []; lastMove = null; gameOver = false; thinking = false;
+    movesEl.querySelector("tbody").innerHTML = "";
+    buildSquares();
+    render();
+    setStatus(humanWhite ? "Your move." : "");
+    if (!humanWhite) setTimeout(botTurn, 300);
+  }
+
+  let dragEl = null, dragFrom = -1, dragMoved = false;
+  boardEl.addEventListener("pointerdown", e => {
+    if (!humanToMove()) return;
+    const s = squareAt(e.clientX, e.clientY);
+    const p = game.sq[s];
+    if (p !== 0 && (p > 0) === humanWhite) {
+      onSquareClick(s);
+      dragEl = pieceEls[s]; dragFrom = s; dragMoved = false;
+      if (dragEl) { dragEl.classList.add("drag"); moveDragTo(e.clientX, e.clientY); boardEl.setPointerCapture(e.pointerId); }
+    } else {
+      onSquareClick(s);
+    }
+  });
+  boardEl.addEventListener("pointermove", e => {
+    if (!dragEl) return;
+    dragMoved = true;
+    moveDragTo(e.clientX, e.clientY);
+  });
+  boardEl.addEventListener("pointerup", e => {
+    if (!dragEl) return;
+    const to = squareAt(e.clientX, e.clientY);
+    dragEl.classList.remove("drag");
+    const el = dragEl; dragEl = null;
+    if (dragMoved && to !== dragFrom) {
+      const targets = legalSel.filter(m => m.to === to);
+      if (targets.length > 0) { chooseMove(targets); return; }
+    }
+    const { x, y } = xy(dragFrom);
+    el.style.left = (x * 12.5) + "%"; el.style.top = (y * 12.5) + "%";
+  });
+  function moveDragTo(px, py) {
+    const rect = boardEl.getBoundingClientRect();
+    const w = rect.width / 8;
+    let left = px - rect.left - w / 2, top = py - rect.top - w / 2;
+    dragEl.style.left = (left / rect.width * 100) + "%";
+    dragEl.style.top = (top / rect.height * 100) + "%";
+  }
+
+  document.querySelectorAll("#sideSeg button").forEach(b => {
+    b.onclick = () => { document.querySelectorAll("#sideSeg button").forEach(x => x.classList.remove("on")); b.classList.add("on"); };
+  });
+  document.getElementById("newBtn").onclick = newGame;
+  document.getElementById("flipBtn").onclick = () => { flip = !flip; buildSquares(); render(); };
+  document.getElementById("resignBtn").onclick = () => {
+    if (gameOver) return; gameOver = true;
+    endScreen("Resigned", (humanWhite ? "White" : "Black") + " resigned.");
+  };
+
+  (function () {
+    const sel = document.getElementById("botSel");
+    ROSTER.forEach((b, i) => { const o = document.createElement("option"); o.value = i; o.textContent = b[0] + " — " + b[1]; sel.appendChild(o); });
+    sel.value = 4;
+  })();
+
+  initWorker();
+  buildSquares();
+  render();
+  setStatus("Your move.");
+})();

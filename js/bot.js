@@ -1,0 +1,186 @@
+(function (root) {
+  "use strict";
+  const E = root.ICEngine;
+  const ABS = E.ABS;
+
+  const INF = 1000000, MATE = 900000, MAXPLY = 64;
+  const VALUE = [0, 100, 320, 330, 500, 900];
+  const PHASE = [0, 0, 1, 1, 2, 4];
+
+  const PawnMg = [0,0,0,0,0,0,0,0, 5,10,10,-20,-20,10,10,5, 5,-5,-10,0,0,-10,-5,5,
+    0,0,0,20,20,0,0,0, 5,5,10,25,25,10,5,5, 10,10,20,30,30,20,10,10,
+    50,50,50,50,50,50,50,50, 0,0,0,0,0,0,0,0];
+  const PawnEg = [0,0,0,0,0,0,0,0, 10,10,10,10,10,10,10,10, 10,10,10,10,10,10,10,10,
+    20,20,20,20,20,20,20,20, 35,35,35,35,35,35,35,35, 60,60,60,60,60,60,60,60,
+    100,100,100,100,100,100,100,100, 0,0,0,0,0,0,0,0];
+  const KnightMg = [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,5,5,0,-20,-40, -30,5,10,15,15,10,5,-30,
+    -30,0,15,20,20,15,0,-30, -30,5,15,20,20,15,5,-30, -30,0,10,15,15,10,0,-30,
+    -40,-20,0,0,0,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50];
+  const BishopMg = [-20,-10,-10,-10,-10,-10,-10,-20, -10,5,0,0,0,0,5,-10, -10,10,10,10,10,10,10,-10,
+    -10,0,10,10,10,10,0,-10, -10,5,5,10,10,5,5,-10, -10,0,5,10,10,5,0,-10,
+    -10,0,0,0,0,0,0,-10, -20,-10,-10,-10,-10,-10,-10,-20];
+  const RookMg = [0,0,0,5,5,0,0,0, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5,
+    -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 5,10,10,10,10,10,10,5, 0,0,0,0,0,0,0,0];
+  const QueenMg = [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,5,0,0,0,0,-10, -10,5,5,5,5,5,0,-10,
+    0,0,5,5,5,5,0,-5, -5,0,5,5,5,5,0,-5, -10,0,5,5,5,5,0,-10,
+    -10,0,0,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20];
+  const KingMg = [20,30,10,0,0,10,30,20, 20,20,0,0,0,0,20,20, -10,-20,-20,-20,-20,-20,-20,-10,
+    -20,-30,-30,-40,-40,-30,-30,-20, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30,
+    -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30];
+  const KingEg = [-50,-30,-30,-30,-30,-30,-30,-50, -30,-30,0,0,0,0,-30,-30, -30,-10,20,30,30,20,-10,-30,
+    -30,-10,30,40,40,30,-10,-30, -30,-10,30,40,40,30,-10,-30, -30,-10,20,30,30,20,-10,-30,
+    -30,-20,-10,0,0,-10,-20,-30, -50,-40,-30,-20,-20,-30,-40,-50];
+
+  function pstMg(type, idx) {
+    switch (type) {
+      case 1: return PawnMg[idx]; case 2: return KnightMg[idx]; case 3: return BishopMg[idx];
+      case 4: return RookMg[idx]; case 5: return QueenMg[idx]; case 6: return KingMg[idx]; default: return 0;
+    }
+  }
+  function pstEg(type, idx) {
+    return type === 6 ? KingEg[idx] : (type === 1 ? PawnEg[idx] : pstMg(type, idx));
+  }
+
+  function evaluate(g) {
+    let mg = 0, eg = 0, phase = 0, wb = 0, bb = 0;
+    for (let i = 0; i < 64; i++) {
+      const p = g.sq[i];
+      if (p === 0) continue;
+      const type = ABS(p), white = p > 0;
+      phase += PHASE[type];
+      if (type === 3) { if (white) wb++; else bb++; }
+      const idx = white ? i : (i ^ 56);
+      const vMg = VALUE[type] + pstMg(type, idx);
+      const vEg = VALUE[type] + pstEg(type, idx);
+      if (white) { mg += vMg; eg += vEg; } else { mg -= vMg; eg -= vEg; }
+    }
+    if (wb >= 2) { mg += 30; eg += 45; }
+    if (bb >= 2) { mg -= 30; eg -= 45; }
+    if (phase > 24) phase = 24;
+    const score = ((mg * phase + eg * (24 - phase)) / 24) | 0;
+    return (g.wtm ? score : -score) + 10;
+  }
+
+  class Bot {
+    constructor(level) {
+      this.level = level || 3;
+      this.killers = Array.from({ length: MAXPLY }, () => [null, null]);
+      this.history = new Int32Array(64 * 64);
+      this.rng = Math.random;
+    }
+    cfg() {
+      switch (this.level) {
+        case 1: return { depth: 2, ms: 60, margin: 500 };
+        case 2: return { depth: 3, ms: 120, margin: 320 };
+        case 3: return { depth: 4, ms: 200, margin: 200 };
+        case 4: return { depth: 5, ms: 320, margin: 120 };
+        case 5: return { depth: 6, ms: 480, margin: 70 };
+        case 6: return { depth: 8, ms: 700, margin: 35 };
+        case 7: return { depth: 10, ms: 900, margin: 15 };
+        default: return { depth: 14, ms: 1200, margin: 0 };
+      }
+    }
+    choose(g) {
+      const root = E.generateLegal(g);
+      if (root.length === 0) return null;
+      if (root.length === 1) return root[0];
+      const cfg = this.cfg();
+      this.t0 = Date.now(); this.budget = cfg.ms; this.aborted = false;
+      this.history.fill(0);
+      let scored = root.map(m => [m, 0]);
+      scored = this.orderRoot(g, scored);
+      for (let depth = 1; depth <= cfg.depth; depth++) {
+        const res = this.searchRoot(g, scored, depth);
+        if (this.aborted) break;
+        scored = res;
+        if (Date.now() - this.t0 > this.budget) break;
+      }
+      return this.skillPick(scored, cfg.margin);
+    }
+    searchRoot(g, ordered, depth) {
+      const scored = [];
+      for (const [m] of ordered) {
+        g.make(m);
+        const score = -this.negamax(g, depth - 1, -INF, INF, 1);
+        g.unmake();
+        if (this.aborted) { scored.sort((a, b) => b[1] - a[1]); return scored.length ? scored : ordered; }
+        scored.push([m, score]);
+      }
+      scored.sort((a, b) => b[1] - a[1]);
+      return scored;
+    }
+    negamax(g, depth, alpha, beta, ply) {
+      if (this.aborted) return 0;
+      if ((Date.now() - this.t0) > this.budget) { this.aborted = true; return 0; }
+      if (depth <= 0) return this.quiescence(g, alpha, beta, ply);
+      const moves = E.generateLegal(g);
+      if (moves.length === 0) return E.inCheck(g, g.wtm) ? -MATE + ply : 0;
+      if (g.half >= 100) return 0;
+      this.order(g, moves, ply);
+      for (const m of moves) {
+        g.make(m);
+        const score = -this.negamax(g, depth - 1, -beta, -alpha, ply + 1);
+        g.unmake();
+        if (this.aborted) return 0;
+        if (score >= beta) {
+          if (g.sq[m.to] === 0 && m.flag !== E.FLAG.EnPassant) {
+            this.killers[ply][1] = this.killers[ply][0];
+            this.killers[ply][0] = m;
+            this.history[m.from * 64 + m.to] += depth * depth;
+          }
+          return beta;
+        }
+        if (score > alpha) alpha = score;
+      }
+      return alpha;
+    }
+    quiescence(g, alpha, beta, ply) {
+      const stand = evaluate(g);
+      if (stand >= beta) return beta;
+      if (stand > alpha) alpha = stand;
+      if (ply >= MAXPLY - 1) return alpha;
+      const moves = E.generateLegal(g);
+      const caps = [];
+      for (const m of moves)
+        if (g.sq[m.to] !== 0 || m.flag === E.FLAG.EnPassant || m.flag === E.FLAG.Promotion) caps.push(m);
+      caps.sort((a, b) => this.mvv(g, b) - this.mvv(g, a));
+      for (const m of caps) {
+        g.make(m);
+        const score = -this.quiescence(g, -beta, -alpha, ply + 1);
+        g.unmake();
+        if (score >= beta) return beta;
+        if (score > alpha) alpha = score;
+      }
+      return alpha;
+    }
+    orderRoot(g, moves) { return moves.slice().sort((a, b) => this.moveScore(g, b[0], 0) - this.moveScore(g, a[0], 0)); }
+    order(g, moves, ply) { moves.sort((a, b) => this.moveScore(g, b, ply) - this.moveScore(g, a, ply)); }
+    moveScore(g, m, ply) {
+      const victim = ABS(g.sq[m.to]);
+      if (victim !== 0) return 1000000 + VALUE[victim] * 16 - VALUE[ABS(g.sq[m.from])];
+      if (m.flag === E.FLAG.Promotion) return 900000 + VALUE[m.promo];
+      const k = this.killers[ply];
+      if (k[0] && k[0].from === m.from && k[0].to === m.to && k[0].flag === m.flag) return 800000;
+      if (k[1] && k[1].from === m.from && k[1].to === m.to && k[1].flag === m.flag) return 700000;
+      return this.history[m.from * 64 + m.to];
+    }
+    mvv(g, m) { return VALUE[ABS(g.sq[m.to])] * 16 - VALUE[ABS(g.sq[m.from])]; }
+    skillPick(scored, margin) {
+      if (scored.length === 0) return null;
+      const best = scored[0][1];
+      if (margin <= 0) return scored[0][0];
+      const weights = new Array(scored.length).fill(0);
+      let total = 0;
+      for (let i = 0; i < scored.length; i++) {
+        const loss = best - scored[i][1];
+        if (loss > margin) continue;
+        let w = margin - loss + 1; w *= w; weights[i] = w; total += w;
+      }
+      let r = this.rng() * total;
+      for (let i = 0; i < scored.length; i++) { r -= weights[i]; if (r <= 0) return scored[i][0]; }
+      return scored[0][0];
+    }
+  }
+
+  root.ICBot = { Bot, evaluate };
+})(typeof window !== "undefined" ? window : globalThis);

@@ -24,13 +24,19 @@
     { id: "midnight", name: "Midnight", price: 700, light: "#c3cde0", dark: "#3d4a6b" }
   ];
   const TITLES = [
-    { id: "pawn", name: "Pawn Pusher", price: 150 },
-    { id: "checker", name: "Check Enthusiast", price: 250 },
-    { id: "tactician", name: "Tactician", price: 350 },
-    { id: "gambit", name: "Gambiteer", price: 450 },
-    { id: "wizard", name: "Endgame Wizard", price: 600 },
-    { id: "illegal", name: "Illegal Mind", price: 800 }
+    { id: "newcomer", name: "Newcomer", ach: "first" },
+    { id: "checker", name: "Check Enthusiast", ach: "win1" },
+    { id: "gambit", name: "Gambiteer", ach: "win10" },
+    { id: "tactician", name: "Tactician", ach: "inter" },
+    { id: "strategist", name: "Strategist", ach: "adv" },
+    { id: "wizard", name: "Endgame Wizard", ach: "master" },
+    { id: "illegal", name: "Illegal Mind", ach: "gm" },
+    { id: "tycoon", name: "Tycoon", ach: "rich" },
+    { id: "collector", name: "Collector", ach: "shopper" },
+    { id: "roll", name: "Hot Streak", ach: "streak3" },
+    { id: "pawn", name: "Pawn Pusher", ach: "" }
   ];
+
   const CONTENT = root.ICContent;
   const BOXES = CONTENT.BOXES;
   const BOTS = CONTENT.BOTS;
@@ -43,9 +49,8 @@
     { id: "adv", name: "Advanced", desc: "Beat the 7th bot", ok: d => d.stats.best >= 6 },
     { id: "master", name: "Master slayer", desc: "Beat the 9th bot", ok: d => d.stats.best >= 8 },
     { id: "gm", name: "Giant killer", desc: "Beat the 10th bot", ok: d => d.stats.best >= BOTS.length - 1 },
-    { id: "scholar", name: "Scholar", desc: "Finish all 6 lessons", ok: d => Object.keys(d.lessons).length >= 6 },
     { id: "rich", name: "Coin collector", desc: "Earn 2500 coins in total", ok: d => d.earned >= 2500 },
-    { id: "shopper", name: "Shopper", desc: "Buy something in the Shop", ok: d => d.owned.theme.length > 1 || d.owned.title.length > 0 },
+    { id: "shopper", name: "Shopper", desc: "Buy a board or open a box", ok: d => d.owned.theme.length > 1 || d.owned.piece.length > 0 },
     { id: "streak3", name: "On a roll", desc: "Reach a 3 day streak", ok: d => d.streak.n >= 3 }
   ];
   function dayKey(off) {
@@ -78,9 +83,13 @@
     if (d.q.day !== dayKey()) d.q = { day: dayKey(), p: {}, c: {} };
     if (d.w.wk !== weekKey()) d.w = { wk: weekKey(), p: {}, c: {} };
   }
+  function grantTitle(achId) {
+    const t = TITLES.find(x => x.ach === achId);
+    if (t && d.owned.title.indexOf(t.id) < 0) d.owned.title.push(t.id);
+  }
   function checkAch() {
     ACH.forEach(a => {
-      if (!d.ach[a.id] && a.ok(d)) { d.ach[a.id] = true; achSubs.forEach(f => f(a)); }
+      if (!d.ach[a.id] && a.ok(d)) { d.ach[a.id] = true; grantTitle(a.id); achSubs.forEach(f => f(a)); }
     });
   }
   function persist() {
@@ -105,6 +114,7 @@
         if (!d.eq.pcs || typeof d.eq.pcs !== "object") d.eq.pcs = {};
         d.fresh = Object.assign({}, f.fresh, r.fresh || {});
         ["learn", "inv"].forEach(k => { if (!Array.isArray(d.fresh[k])) d.fresh[k] = []; });
+        Object.keys(d.ach || {}).forEach(grantTitle);
       }
     } catch (e) {}
     roll();
@@ -145,7 +155,7 @@
     onAchieve: f => achSubs.push(f),
     daily: () => list(d.q, DAILY),
     weekly: () => list(d.w, WEEKLY),
-    achList: () => ACH.map(a => ({ id: a.id, name: a.name, desc: a.desc, got: !!d.ach[a.id] })),
+    achList: () => ACH.map(a => { const t = TITLES.find(x => x.ach === a.id); return { id: a.id, name: a.name, desc: a.desc, got: !!d.ach[a.id], title: t ? t.name : "" }; }),
     msToReset() {
       const n = new Date();
       return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1) - n;

@@ -4,6 +4,10 @@
   const OF = E.OF, ABS = E.ABS, FLAG = E.FLAG;
   const piece = t => (m, g) => ABS(g.sq[m.from]) === t;
   const to = (f, r) => m => m.to === OF(f, r);
+  const VR = root.ICVariants;
+  const vp = k => (m, g) => ABS(g.sq[m.from]) === VR.byKey[k].id;
+  const vm = (k, f) => (m, g) => vp(k)(m, g) && f(m);
+  const df = m => Math.abs(E.FILE(m.to) - E.FILE(m.from)), dr = m => Math.abs(E.RANK(m.to) - E.RANK(m.from));
   root.ICLessons = [
     {
       name: "Pawn", art: "wp", steps: [
@@ -43,6 +47,41 @@
         { text: "Castling tucks the king to safety beside a rook. It is the king's only two-square move. Castle kingside.", fen: "4k3/8/8/8/8/8/8/4K2R w K - 0 1", accept: m => m.flag === FLAG.CastleKing },
         { text: "The king can grab an undefended piece next to it. Take the pawn.", fen: "7k/8/8/8/3Kp3/8/8/8 w - - 0 1", accept: to(4, 3) },
         { text: "Lose the king and you lose. Check means it is attacked and must escape. Checkmate means it cannot. Keep it safe out there!" }
+      ]
+    },
+    {
+      name: "Slant", piece: "slant", art: "ws", steps: [
+        { text: "The Slant sidesteps. It moves one square diagonally forward, left or right. Move it.", fen: "7k/8/8/8/8/8/4S3/K7 w - - 0 1", accept: vp("slant") },
+        { text: "It captures the piece straight in front of it, not diagonally. Take the black pawn.", fen: "7k/8/8/4p3/4S3/8/8/K7 w - - 0 1", accept: to(4, 4) },
+        { text: "Reach the last rank and a Slant promotes, just like a pawn. Step it up!", fen: "7k/4S3/8/8/8/8/8/K7 w - - 0 1", accept: m => m.flag === FLAG.Promotion }
+      ]
+    },
+    {
+      name: "Vaulter", piece: "vaulter", art: "wn", badge: "V", steps: [
+        { text: "The Vaulter jumps exactly two squares in any of the eight directions. Move it.", fen: "7k/8/8/8/3V4/8/8/K7 w - - 0 1", accept: vp("vaulter") },
+        { text: "It leaps over anything in the way. Jump out of the pawns.", fen: "7k/8/8/2ppp3/2pVp3/2ppp3/8/K7 w - - 0 1", accept: vp("vaulter") },
+        { text: "It captures where it lands. Take the black pawn two squares away.", fen: "7k/8/8/3p4/8/3V4/8/K7 w - - 0 1", accept: to(3, 4) }
+      ]
+    },
+    {
+      name: "Charger", piece: "charger", art: "wr", badge: "C", steps: [
+        { text: "The Charger slides forward as far as it likes. Charge it all the way up the board.", fen: "7k/8/8/8/8/8/3C4/K7 w - - 0 1", accept: to(3, 7) },
+        { text: "Any other straight direction is only one step. Step it one square sideways.", fen: "7k/8/8/8/3C4/8/8/K7 w - - 0 1", accept: vm("charger", m => dr(m) === 0 && df(m) === 1) },
+        { text: "Charge into the black pawn straight ahead.", fen: "7k/3p4/8/8/8/8/3C4/K7 w - - 0 1", accept: to(3, 6) }
+      ]
+    },
+    {
+      name: "Monk", piece: "monk", art: "wb", badge: "M", steps: [
+        { text: "The Monk slides up to three squares diagonally. Slide it the full three.", fen: "7k/8/8/8/3M4/8/8/K7 w - - 0 1", accept: vm("monk", m => df(m) === 3 && dr(m) === 3) },
+        { text: "It also steps one square straight. Step it forward.", fen: "7k/8/8/8/3M4/8/8/K7 w - - 0 1", accept: vm("monk", m => df(m) + dr(m) === 1) },
+        { text: "Take the black pawn two squares away on the diagonal.", fen: "7k/8/8/5p2/8/3M4/8/K7 w - - 0 1", accept: to(5, 4) }
+      ]
+    },
+    {
+      name: "Duchess", piece: "duchess", art: "wq", badge: "D", steps: [
+        { text: "The Duchess moves like a queen, but only up to four squares. Move her.", fen: "7k/8/8/8/3D4/8/8/K7 w - - 0 1", accept: vp("duchess") },
+        { text: "Four squares is her limit. Send her exactly four squares in a line.", fen: "7k/8/8/8/3D4/8/8/K7 w - - 0 1", accept: vm("duchess", m => Math.max(df(m), dr(m)) === 4) },
+        { text: "Take the black pawn within her reach.", fen: "7k/8/8/8/3D2p1/8/8/K7 w - - 0 1", accept: to(6, 3) }
       ]
     }
   ];

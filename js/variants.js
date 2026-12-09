@@ -3,28 +3,28 @@
   const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   const LIST = [
     {
-      rarity: "common", key: "slant", id: 7, name: "Slant", fen: "s", san: "S", base: "p", art: "s", value: 110, color: "#6fbf4a", pawn: true, promo: true,
+      rarity: "common", key: "slant", id: 7, name: "Slant", fen: "s", san: "S", base: "p", art: "s", value: 110, color: "#b1b1b1", pawn: true, promo: true,
       flavor: "A pawn who isn't quite straight...",
       desc: "Replaces every pawn on your side. Moves one square diagonally forward, either direction. Captures the piece directly in front of it.",
       move: [[-1, 1], [1, 1]], capt: [[0, 1]]
     },
     {
-      rarity: "uncommon", key: "vaulter", id: 8, name: "Vaulter", fen: "v", san: "V", base: "n", value: 300, color: "#5ec8d8",
+      rarity: "uncommon", key: "vaulter", id: 8, name: "Vaulter", fen: "v", san: "V", base: "n", value: 300, color: "#60aa3a",
       desc: "Jumps exactly two squares in any of the eight directions.",
       leap: [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [2, -2], [-2, 2], [-2, -2]]
     },
     {
-      rarity: "rare", key: "charger", id: 9, name: "Charger", fen: "c", san: "C", base: "r", value: 470, color: "#ff9d6c",
+      rarity: "rare", key: "charger", id: 9, name: "Charger", fen: "c", san: "C", base: "r", value: 470, color: "#4da7e5",
       desc: "Slides forward as far as it likes. Steps one square in any other straight direction.",
       slide: [[0, 1, 0]], leap: [[1, 0], [-1, 0], [0, -1]]
     },
     {
-      rarity: "legendary", key: "monk", id: 10, name: "Monk", fen: "m", san: "M", base: "b", value: 320, color: "#b48ce8",
+      rarity: "legendary", key: "monk", id: 10, name: "Monk", fen: "m", san: "M", base: "b", value: 320, color: "#d37841",
       desc: "Slides up to three squares diagonally. Steps one square straight.",
       slide: [[1, 1, 3], [1, -1, 3], [-1, 1, 3], [-1, -1, 3]], leap: [[1, 0], [-1, 0], [0, 1], [0, -1]]
     },
     {
-      rarity: "epic", key: "duchess", id: 11, name: "Duchess", fen: "d", san: "D", base: "q", value: 760, color: "#e58a9b",
+      rarity: "epic", key: "duchess", id: 11, name: "Duchess", fen: "d", san: "D", base: "q", value: 760, color: "#b259d3",
       desc: "Moves like a queen, but only up to four squares.",
       slide: DIRS8.map(d => [d[0], d[1], 4])
     }

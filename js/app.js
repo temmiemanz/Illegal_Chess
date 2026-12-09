@@ -255,7 +255,9 @@
   let resultTag = "*";
   let replyGen = -1;
   let reqId = 0;
-  const Save = window.ICSave, Fx = window.ICFx, LESSONS = window.ICLessons;
+  const Save = window.ICSave, Fx = window.ICFx, ALL_LESSONS = window.ICLessons;
+  function lessonsNow() { return ALL_LESSONS.filter(L => !L.piece || Save.has("piece", L.piece)); }
+  let LESSONS = lessonsNow();
   let mode = "game";
   let teachBusy = false;
   let lessonIdx = 0;
@@ -1203,32 +1205,35 @@
     C.BOTS.forEach((b, i) => grid.appendChild(makeBotCard(i, i)));
   }
 
-  function buildLearn() {
+  let lessonQ = "";
+  function lessonDisc(L) {
+    const h = discHtml(L.art);
+    return L.badge ? h.replace(/<\/span>$/, "<i class='dbdg' style='background:" + V.byKey[L.piece].color + "'>" + L.badge + "</i></span>") : h;
+  }
+  function fillLessons() {
     const grid = document.getElementById("learnGrid");
-    const head = document.getElementById("learnHead");
+    const done = Save.data().lessons, fl = Save.fresh("learn"), q = lessonQ.trim().toLowerCase();
     grid.innerHTML = "";
-    const done = Save.data().lessons;
-    const n = LESSONS.filter(L => done[L.name]).length;
-    const next = LESSONS.find(L => !done[L.name]);
-    head.innerHTML = "<div class='sb'><b>" + n + " / " + LESSONS.length + "</b><span>lessons done</span></div>" +
-      "<div class='sbar'><i data-w='" + Math.round(100 * n / LESSONS.length) + "'></i></div>" +
-      "<div class='sb'><b>" + (next ? next.name : "All done") + "</b><span>" + (next ? "up next" : "great work") + "</span></div>";
-    fillBars(head, false);
+    let shown = 0;
     LESSONS.forEach((L, i) => {
+      if (q && L.name.toLowerCase().indexOf(q) < 0) return;
       const c = document.createElement("button");
       c.className = "bot" + (done[L.name] ? " done" : "");
-      c.style.setProperty("--i", i);
-      c.innerHTML = discHtml(L.art) + "<span class='bn'>" + L.name + "</span><span class='be'>" + L.steps.length + " steps</span>" +
+      c.style.setProperty("--i", shown++);
+      c.innerHTML = (L.piece && fl.indexOf(L.piece) >= 0 ? "<i class='shstar'>*</i>" : "") + lessonDisc(L) + "<span class='bn'>" + L.name + "</span><span class='be'>" + L.steps.length + " steps</span>" +
         "<span class='bt'>" + (done[L.name] ? "Completed" : "New") + "</span>";
       c.onclick = () => startLesson(i);
       grid.appendChild(c);
     });
-    const fl = Save.fresh("learn");
-    document.getElementById("learnPcs").innerHTML = V.list.map(v => {
-      const own = Save.has("piece", v.key);
-      return "<div class='lpc" + (own ? "" : " lock") + "'>" + (own && fl.indexOf(v.key) >= 0 ? "<i class='shstar'>*</i>" : "") + shDisc(shItem(v.base, v)) +
-        "<div><b>" + v.name + "</b><span>" + (own ? v.desc : "Find it in the Basic Box.") + "</span></div></div>";
-    }).join("");
+    if (!shown) grid.innerHTML = "<p class='lnone'>No lessons match \"" + lessonQ.replace(/[<>&]/g, "") + "\".</p>";
+  }
+  function buildLearn() {
+    LESSONS = lessonsNow();
+    lessonQ = "";
+    const head = document.getElementById("learnHead");
+    head.innerHTML = "<input id='lessonQ' class='lsearch' type='search' placeholder='Search lessons' autocomplete='off' spellcheck='false'>";
+    head.querySelector("input").addEventListener("input", e => { lessonQ = e.target.value; fillLessons(); });
+    fillLessons();
   }
   function startLesson(i) {
     lessonIdx = i; stepIdx = 0; mode = "teach";
@@ -1315,7 +1320,7 @@
       "</div>" +
       "<h3 class='sub2'>Achievements</h3>" +
       "<div class='achgrid stagger'>" + ach.map((a, i) =>
-        "<div class='ach" + (a.got ? " got" : "") + "' style='--i:" + i + "'><span class='abadge'></span><div><b>" + a.name + "</b><span>" + a.desc + "</span></div><i>" + (a.got ? "Unlocked" : "Locked") + "</i></div>").join("") +
+        "<div class='ach" + (a.got ? " got" : "") + "' style='--i:" + i + "'><span class='abadge'></span><div><b>" + a.name + "</b><span>" + a.desc + "</span>" + (a.title ? "<span class='atl'>Title: " + a.title + "</span>" : "") + "</div><i>" + (a.got ? "Unlocked" : "Locked") + "</i></div>").join("") +
       "</div>";
     fillBars(host, quiet === true);
     clearInterval(tickTimer);
@@ -1330,14 +1335,14 @@
   function renderAccount() {
     const d = Save.data(), s = d.stats;
     const fin = s.wins + s.losses + s.draws;
-    const lessonsDone = LESSONS.filter(L => d.lessons[L.name]).length;
+    const lessonsDone = lessonsNow().filter(L => d.lessons[L.name]).length;
     const ttl = titleById(d.eq.title);
     document.getElementById("profile").innerHTML =
       "<div class='pf'>" + discHtml("wk") + "<div class='pfn'><b>Player</b><span>" + (ttl ? ttl.name : "No title yet") + "</span></div>" +
       "<div class='pfr'>" + prevHtml(themeById(d.eq.theme)) + "<div><span>Board</span><b>" + themeById(d.eq.theme).name + "</b></div></div></div>";
     const items = [
       [d.coins, "Coins", ""], [s.games, "Games played", ""], [s.wins, "Wins", ""],
-      [fin ? Math.round(100 * s.wins / fin) : 0, "Win rate", "%"], [lessonsDone, "Lessons done (of " + LESSONS.length + ")", ""],
+      [fin ? Math.round(100 * s.wins / fin) : 0, "Win rate", "%"], [lessonsDone, "Lessons done", ""],
       [d.streak.n, "Day streak", ""], [s.best >= 0 ? ROSTER[s.best][1] : 0, "Strongest bot beaten", ""]
     ];
     const tiles = document.getElementById("tiles");
@@ -1375,20 +1380,20 @@
       "<button class='btn" + (owned || !can ? " ghost" : "") + "' data-buy='" + kind + ":" + it.id + "'" + (owned ? " disabled" : "") + ">" +
       (owned ? "Owned" : "<span class='coin'></span>" + it.price) + "</button></div>";
   }
+  const RORD = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
   function renderShop(quiet) {
     const host = document.getElementById("shopBody");
     host.className = quiet === true ? "quiet" : "";
     const coins = Save.data().coins;
     host.innerHTML = Save.boxes.map(bx => {
       const found = V.list.filter(v => Save.has("piece", v.key)).length;
-      const inside = V.list.map(v => "<span class='inx" + (Save.has("piece", v.key) ? " got" : "") + "' title='" + v.name + "' style='--rc:" + RCOL[v.rarity] + "'>" + pieceIcon(v) + "<i></i></span>").join("");
+      const inside = V.list.slice().sort((a, b) => RORD[a.rarity] - RORD[b.rarity]).map(v => "<span class='inx" + (Save.has("piece", v.key) ? " got" : "") + "' title='" + v.name + " (" + v.rarity + ")'>" + pieceIcon(v) + "</span>").join("");
       const left = Save.boxLeft(bx.id);
       return "<div class='boxhero stagger'><div class='boxart'>" + crateSvg() + "</div><div class='boxmid'><h3>" + bx.name + "</h3><p>" + bx.blurb + "</p>" +
         "<div class='inrow'>" + inside + "<span class='incount'>" + found + " of " + V.list.length + " found</span></div></div>" +
         "<button class='btn" + (coins >= bx.price && left ? "" : " ghost") + "' data-box='" + bx.id + "'>" + (left ? "Open <span class='coin'></span>" + bx.price : "All found") + "</button></div>";
     }).join("") +
-      "<h3 class='sub2'>Board themes</h3><div class='shopgrid stagger'>" + Save.themes.filter(t => t.price > 0).map((t, i) => shopCard("theme", t, i)).join("") + "</div>" +
-      "<h3 class='sub2'>Titles</h3><div class='shopgrid stagger'>" + Save.titles.map((t, i) => shopCard("title", t, i)).join("") + "</div>";
+      "<h3 class='sub2'>Board themes</h3><div class='shopgrid stagger'>" + Save.themes.filter(t => t.price > 0).map((t, i) => shopCard("theme", t, i)).join("") + "</div>";
   }
   function rar(r) { return r.rarity ? r.rarity[0].toUpperCase() + r.rarity.slice(1) + ". " : ""; }
   function itemInfo(r) {
@@ -1469,7 +1474,7 @@
         "<div class='item" + (t.id === cur.id ? " owned" : "") + "' style='--i:" + i + "'>" + prevHtml(t) + "<b>" + t.name + "</b><button class='btn" + (t.id === cur.id ? " ghost" : "") + "' data-eq='theme:" + t.id + "'" + (t.id === cur.id ? " disabled" : "") + ">" + (t.id === cur.id ? "Equipped" : "Equip") + "</button></div>").join("") + "</div>" +
       "<h3 class='sub2'>Titles</h3><div class='shopgrid stagger'>" + (ti.length ? ti.map((t, i) =>
         "<div class='item" + (t.id === d.eq.title ? " owned" : "") + "' style='--i:" + i + "'><span class='chip'>" + t.name + "</span><button class='btn" + (t.id === d.eq.title ? " ghost" : "") + "' data-eq='title:" + (t.id === d.eq.title ? "" : t.id) + "'>" + (t.id === d.eq.title ? "Unequip" : "Equip") + "</button></div>").join("") :
-        "<div class='item empty'><span class='chip'>No titles yet</span><button class='btn' data-go='shop'>Visit the Shop</button></div>") + "</div>";
+        "<div class='item empty'><span class='chip'>No titles yet</span><span class='tnote'>Earn achievements to unlock titles.</span><button class='btn' data-go='quests'>See achievements</button></div>") + "</div>";
   }
 
   function renderOnline() {
@@ -1523,7 +1528,7 @@
     pill.classList.remove("pop"); void pill.offsetWidth; pill.classList.add("pop");
   });
   Save.onQuestDone(q => { Fx.toast("Quest complete: " + q.text); setTimeout(() => Sound.notify(), 300); });
-  Save.onAchieve(a => { Fx.toast("Achievement: " + a.name); setTimeout(() => Sound.achievement(), 700); });
+  Save.onAchieve(a => { const tt = Save.titles.find(x => x.ach === a.id); Fx.toast("Achievement: " + a.name + (tt ? ". Title unlocked: " + tt.name : "")); setTimeout(() => Sound.achievement(), 700); });
   document.getElementById("questBody").addEventListener("click", e => {
     const b = e.target.closest(".claim");
     if (!b || b.disabled) return;

@@ -790,3 +790,15 @@ select {
   .shc { flex: 0 0 calc(50% - 7px); padding: 14px 8px; }
   .lpc { flex: 0 0 100%; }
 }
+body { height: auto; }
+.shell { align-items: start; }
+.lsw { max-width: 520px; margin: 0 auto 26px; }
+.lsearch { width: 100%; background: var(--panel); border: 1px solid #243824; border-radius: 12px; color: var(--ink); font: inherit; font-size: 17px; padding: 14px 18px; outline: none; transition: border-color .15s; }
+.lsearch:focus { border-color: var(--green); }
+.lsearch::placeholder { color: var(--sub); }
+.lnone { color: var(--sub); font-size: 17px; padding: 20px 0; flex: 1 1 100%; }
+.bot .disc { position: relative; }
+.dbdg { position: absolute; right: -4px; top: -4px; width: 24px; height: 24px; border-radius: 50%; color: #0b0f0b; font: 800 14px/24px sans-serif; text-align: center; font-style: normal; }
+.ach span.atl { display: block; color: var(--lime); font-size: 13px; margin-top: 3px; font-weight: 600; }
+.tnote { color: var(--sub); font-size: 15px; }
+.item.empty { flex-wrap: wrap; gap: 12px; justify-content: center; }

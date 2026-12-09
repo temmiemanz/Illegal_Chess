@@ -1,12 +1,13 @@
 window.ICReveal = (function () {
   const LV = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
   const SHAKE = [
-    { hits: 5, g0: 620, g1: 340, amp: 4, leak: 0, rise: 0, zoom: 0, dust: 4, vol: 0.55 },
-    { hits: 7, g0: 580, g1: 260, amp: 5.5, leak: 0, rise: 0, zoom: 0, dust: 5, vol: 0.65 },
-    { hits: 9, g0: 560, g1: 220, amp: 7, leak: 1, rise: 1, zoom: 0, dust: 6, vol: 0.8 },
-    { hits: 11, g0: 540, g1: 190, amp: 9, leak: 1, rise: 1, zoom: 1, dust: 8, vol: 0.95 },
-    { hits: 14, g0: 520, g1: 160, amp: 12, leak: 2, rise: 2, zoom: 2, dust: 10, vol: 1.1 }
+    { hits: 9, g0: 600, g1: 90, amp: 4, leak: 0, rise: 0, zoom: 0, dust: 4, vol: 0.55 },
+    { hits: 12, g0: 580, g1: 70, amp: 5.5, leak: 0, rise: 0, zoom: 0, dust: 5, vol: 0.65 },
+    { hits: 16, g0: 560, g1: 55, amp: 7, leak: 1, rise: 1, zoom: 0, dust: 6, vol: 0.8 },
+    { hits: 20, g0: 540, g1: 45, amp: 9, leak: 1, rise: 1, zoom: 1, dust: 8, vol: 0.95 },
+    { hits: 26, g0: 520, g1: 38, amp: 12, leak: 2, rise: 2, zoom: 2, dust: 10, vol: 1.1 }
   ];
+
   const FX = [
     { px: 0 },
     { px: 1, ring: 1, sparks: 26, shake: 6, bloom: 0, shock: 0, split: 0, rays: 0, bolt: 0, glow: 0, again: 0, bars: 0, embers: 0, boom: 0.55 },
@@ -24,10 +25,10 @@ window.ICReveal = (function () {
     if (libP) return libP;
     libP = new Promise(res => {
       const a = document.createElement("script");
-      a.src = "js/lib/pixi.min.js?v=14";
+      a.src = "js/lib/pixi.min.js?v=16";
       a.onload = () => {
         const b = document.createElement("script");
-        b.src = "js/lib/pixi-filters.min.js?v=14";
+        b.src = "js/lib/pixi-filters.min.js?v=16";
         b.onload = () => res(true);
         b.onerror = () => res(false);
         document.head.appendChild(b);
@@ -45,7 +46,7 @@ window.ICReveal = (function () {
     if (ac) { if (ac.state === "suspended") ac.resume(); return ac; }
     ac = new AC();
     master = ac.createGain();
-    master.gain.value = 0.9;
+    master.gain.value = 0.85;
     const comp = ac.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.2;
     master.connect(comp); comp.connect(ac.destination);
@@ -137,11 +138,123 @@ window.ICReveal = (function () {
     s.connect(f); f.connect(g); route(g, 0.2); s.start(t, Math.random()); s.stop(t + 0.35);
   }
 
+  const PENT = [0, 3, 5, 7, 10];
+  function tick(t, v, p) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "square"; o.frequency.setValueAtTime(p, t); o.frequency.exponentialRampToValueAtTime(p * 0.7, t + 0.025);
+    env(g, t, v * 0.3, 0.001, 0.03); o.connect(g); route(g, 0.1); o.start(t); o.stop(t + 0.05);
+    noise(t, 0.022, "bandpass", p * 1.6, 9, v, 0.05);
+  }
+  function arpNote(t, f, v) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "triangle"; o.frequency.value = f;
+    env(g, t, v, 0.004, 0.12); o.connect(g); route(g, 0.3); o.start(t); o.stop(t + 0.18);
+  }
+  function bell(t, f, v, dur, wet) {
+    [[1, 1], [2.76, 0.4], [5.4, 0.18]].forEach(pr => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = "sine"; o.frequency.value = f * pr[0];
+      env(g, t, v * pr[1], 0.004, dur / Math.sqrt(pr[0])); o.connect(g); route(g, wet); o.start(t); o.stop(t + dur + 0.1);
+    });
+  }
+  function sub(t, v, f0, f1, dur) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.8);
+    env(g, t, v, 0.006, dur); o.connect(g); route(g, 0.12); o.start(t); o.stop(t + dur + 0.1);
+  }
+  function swell(t, dur, v) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(38, t); o.frequency.exponentialRampToValueAtTime(95, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + dur * 0.95); g.gain.linearRampToValueAtTime(0, t + dur + 0.02);
+    o.connect(g); route(g, 0.05); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function sweep(t, dur, f0, f1, v, q, wet) {
+    const s = ac.createBufferSource(); s.buffer = nzb; s.loop = true;
+    const fl = ac.createBiquadFilter(); fl.type = "bandpass"; fl.Q.value = q;
+    fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ac.createGain(); env(g, t, v, 0.004, dur);
+    s.connect(fl); fl.connect(g); route(g, wet); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  }
+  function pad(t, notes, dur, v, cut, wet) {
+    const fl = ac.createBiquadFilter(), g = ac.createGain();
+    fl.type = "lowpass"; fl.Q.value = 1.2;
+    fl.frequency.setValueAtTime(cut * 0.25, t); fl.frequency.exponentialRampToValueAtTime(cut, t + dur * 0.35);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + dur * 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    fl.connect(g); route(g, wet);
+    notes.forEach(f => [-7, 7].forEach(dt => {
+      const o = ac.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.detune.value = dt;
+      o.connect(fl); o.start(t); o.stop(t + dur + 0.05);
+    }));
+  }
+  function choir(t, f, dur, v) {
+    const g = ac.createGain(), lf = ac.createOscillator(), ld = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + dur * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    lf.frequency.value = 5.5; ld.gain.value = 14; lf.connect(ld);
+    [[700, 6], [1150, 8], [2600, 10]].forEach(fm => {
+      const bf = ac.createBiquadFilter(); bf.type = "bandpass"; bf.frequency.value = fm[0]; bf.Q.value = fm[1];
+      bf.connect(g);
+      [-9, 0, 9].forEach(dt => {
+        const o = ac.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.detune.value = dt; ld.connect(o.detune);
+        o.connect(bf); o.start(t); o.stop(t + dur + 0.05);
+      });
+    });
+    lf.start(t); lf.stop(t + dur + 0.05);
+    route(g, 0.45);
+  }
+  function glitter(t, n, span, v) {
+    for (let i = 0; i < n; i++) {
+      const o = ac.createOscillator(), g = ac.createGain(), tt = t + Math.random() * span;
+      o.type = "sine"; o.frequency.value = 2200 + Math.random() * 4200;
+      env(g, tt, v * (0.4 + Math.random() * 0.6), 0.003, 0.14 + Math.random() * 0.2); o.connect(g); route(g, 0.5); o.start(tt); o.stop(tt + 0.4);
+    }
+  }
+  function cymbal(t, v, dur) {
+    noise(t, dur, "highpass", 6500, 0.6, v, 0.4);
+    noise(t, dur * 0.6, "bandpass", 9500, 1.2, v * 0.6, 0.3);
+  }
+  function stab(t, v) {
+    noise(t, 0.12, "highpass", 1800, 0.7, v, 0.2);
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.18);
+    env(g, t, v, 0.002, 0.2); o.connect(g); route(g, 0.1); o.start(t); o.stop(t + 0.25);
+  }
+  function arp(t, base, steps, gap, v, dur, wet) {
+    steps.forEach((st, i) => bell(t + i * gap, base * Math.pow(2, st / 12), v, dur, wet));
+  }
+  function revealSfx(t, lv) {
+    sub(t, 0.8 + 0.06 * lv, 120, 26, 1 + 0.25 * lv);
+    sweep(t, 0.55 + 0.18 * lv, 7000, 160, 0.5 + 0.1 * lv, 0.8, 0.5);
+    noise(t, 0.03, "highpass", 2500, 0.7, 0.5, 0.1);
+    if (lv === 0) bell(t + 0.02, 659.25, 0.1, 0.9, 0.4);
+    if (lv === 1) {
+      bell(t + 0.02, 659.25, 0.12, 1.2, 0.5); bell(t + 0.09, 987.77, 0.1, 1.2, 0.5);
+      glitter(t + 0.1, 6, 0.6, 0.05);
+    }
+    if (lv === 2) {
+      arp(t + 0.02, 659.25, [0, 4, 7, 12, 16], 0.07, 0.1, 1.6, 0.6);
+      shimmer(t + 0.05, 0.05); glitter(t + 0.15, 10, 0.9, 0.05);
+    }
+    if (lv === 3) {
+      arp(t + 0.02, 523.25, [0, 4, 7, 12, 16, 19, 24], 0.06, 0.11, 1.8, 0.6);
+      pad(t, [261.63, 329.63, 392, 523.25], 2.2, 0.05, 2600, 0.5);
+      zap(t + 0.02, 0.25); zap(t + 0.3, 0.15); glitter(t + 0.15, 16, 1.2, 0.06); cymbal(t, 0.22, 1.4);
+    }
+    if (lv === 4) {
+      arp(t + 0.02, 440, [0, 4, 7, 12, 16, 19, 24, 28, 31], 0.055, 0.12, 2.2, 0.65);
+      pad(t, [220, 329.63, 440, 659.25, 880], 3.4, 0.06, 3200, 0.55);
+      choir(t + 0.05, 220, 3.2, 0.07); choir(t + 0.05, 329.63, 3.2, 0.045);
+      cymbal(t, 0.32, 2.2); zap(t + 0.02, 0.3); zap(t + 0.25, 0.2); zap(t + 0.5, 0.2);
+      glitter(t + 0.15, 28, 2, 0.07);
+      sub(t + 0.52, 0.7, 100, 28, 1.2); noise(t + 0.52, 0.4, "lowpass", 3000, 0.6, 0.45, 0.4);
+      bell(t + 0.52, 880, 0.12, 2.2, 0.6); bell(t + 0.52, 1318.51, 0.09, 2.2, 0.6);
+    }
+  }
+
   function later(ms, f) { timers.push(setTimeout(() => { if (live) f(); }, ms)); }
   function an(el, kf, o) { const a = el.animate(kf, Object.assign({ fill: "both" }, o)); anims.push(a); return a; }
   function clean(kf) { const seen = new Set(), out = []; kf.forEach(x => { const q = x.offset.toFixed(5); if (!seen.has(q)) { seen.add(q); out.push(x); } }); return out; }
   function piv(px, py, a, extra) { return "translate(" + px + "px," + py + "px) rotate(" + a + "deg) translate(" + (-px) + "px," + (-py) + "px)" + (extra || ""); }
-  function seq(n, g0, g1, pw) { const t = []; let x = 0; for (let i = 0; i < n; i++) { t.push(x); const f = n > 1 ? i / (n - 1) : 0; x += g0 + (g1 - g0) * Math.pow(f, pw || 1); } return { times: t, total: x }; }
+  function seq(n, g0, g1, pw) { const t = []; let x = 0; for (let i = 0; i < n; i++) { t.push(x); const f = n > 1 ? i / (n - 1) : 0; x += g0 * Math.pow(g1 / g0, Math.pow(f, pw || 1)); } return { times: t, total: x }; }
 
   function dust(host, x, y, n, k) {
     for (let i = 0; i < n; i++) {
@@ -309,7 +422,7 @@ window.ICReveal = (function () {
     const S = cw.getBoundingClientRect().width, u = S / 200;
     let px = null, pxReady = false;
     const a0 = audio();
-    const t0 = a0 ? a0.currentTime + 0.15 : 0;
+    const t0 = a0 ? a0.currentTime + 0.05 : 0;
 
     function close() {
       if (!live) return;
@@ -323,11 +436,11 @@ window.ICReveal = (function () {
 
     if (fx.px) makePx(fxHost, c).then(p => { if (!live) { if (p) { p.dead = true; try { p.app.destroy(true, { children: true, texture: true }); } catch (e) {} } return; } px = p; pxReady = true; });
 
-    const n = sh.hits, sq = seq(n, sh.g0, sh.g1, 1.2), times = sq.times, total = sq.total, T = total + 520, lastGap = 250;
+    const n = sh.hits, sq = seq(n, sh.g0, sh.g1, 1), times = sq.times, total = sq.total, T = total + 520, lastGap = 250;
     const L = [35 * u, 170 * u], Rr = [165 * u, 170 * u];
     const kf = [{ offset: 0, transform: piv(0, 0, 0) }];
     times.forEach((tm, i) => {
-      const f = n > 1 ? i / (n - 1) : 0, side = i % 2 === 0, ang = (3.5 + 8 * f * (sh.amp / 9)) * (side ? -1 : 1), pv = side ? L : Rr, gap = i < n - 1 ? times[i + 1] - tm : lastGap;
+      const f = n > 1 ? i / (n - 1) : 0, side = i % 2 === 0, gap = i < n - 1 ? times[i + 1] - tm : lastGap, ang = (3.5 + 8 * f * (sh.amp / 9)) * (gap < 90 ? 0.6 : 1) * (side ? -1 : 1), pv = side ? L : Rr;
       kf.push({ offset: tm / T, transform: piv(0, 0, 0) });
       kf.push({ offset: (tm + gap * 0.46) / T, transform: piv(pv[0], pv[1], ang), easing: "ease-in" });
       kf.push({ offset: (tm + gap * 0.62) / T, transform: piv(0, 0, 0, "scale(1.05,.94)") });
@@ -355,21 +468,39 @@ window.ICReveal = (function () {
     times.forEach((tm, i) => {
       const f = n > 1 ? i / (n - 1) : 0, gap = i < n - 1 ? times[i + 1] - tm : lastGap, side = i % 2 === 0, hitT = (tm + gap * 0.62) / 1000, upT = (tm + gap * 0.2) / 1000;
       if (a0) {
-        if (lv >= 1) creak(t0 + upT, 0.22, 0.04 + 0.05 * f);
-        thump(t0 + hitT, sh.vol * (0.4 + 0.55 * f), 100 - f * 25);
-        knock(t0 + hitT + 0.005, 0.35 + 0.4 * f, 210 + f * 60);
+        if (gap >= 110) {
+          if (lv >= 1 && i % 2 === 0 && f < 0.6) creak(t0 + upT, 0.22, 0.04 + 0.05 * f);
+          thump(t0 + hitT, sh.vol * (0.4 + 0.55 * f), 100 - f * 25);
+          knock(t0 + hitT + 0.005, 0.35 + 0.4 * f, 210 + f * 140);
+        } else {
+          tick(t0 + hitT, sh.vol * (0.3 + 0.45 * f), 900 + f * 2400);
+          if (i % 2 === 0) thump(t0 + hitT, sh.vol * 0.3, 150);
+        }
+        const k = i - Math.floor(n * 0.3);
+        if (lv >= 1 && k >= 0) arpNote(t0 + hitT + 0.004, 220 * Math.pow(2, (PENT[k % 5] + 12 * Math.min(4, Math.floor(k / 5))) / 12), (0.03 + 0.012 * lv) * (0.5 + f));
       }
       later(hitT * 1000, () => {
+        if (gap < 110) return;
         dust(dl, side ? 158 * u : 42 * u, 172 * u, sh.dust / 2 + Math.round(sh.dust / 2 * f), 0.7 + f * 0.8);
         const a = f * sh.amp * 0.5;
         an(cam, [{ transform: cam.style.transform || "none" }, { transform: "translate(" + a + "px," + (a * 0.6) + "px)" }, { transform: "translate(" + (-a * 0.6) + "px,0)" }, { transform: "none" }], { duration: 200, fill: "none" });
       });
     });
+    const tImp = t0 + (T + 60 + 60 + (lv === 4 ? 420 : 0) - 20) / 1000;
     if (a0) {
-      if (sh.rise) riser(t0 + total * 0.35 / 1000, total * 0.65 / 1000 + 0.4, 0.1 + 0.04 * sh.rise);
+      if (lv >= 1) riser(t0 + total * 0.3 / 1000, tImp - 0.16 - (t0 + total * 0.3 / 1000), 0.05 + 0.035 * lv);
+      if (lv >= 2) swell(t0 + total * 0.2 / 1000, tImp - 0.16 - (t0 + total * 0.2 / 1000), 0.3 + 0.06 * lv);
       if (sh.rise >= 2) { hum(t0, T / 1000, 0.18); }
       if (sh.leak) for (let i = 0; i < 3; i++) creak(t0 + (T * 0.18 + i * T * 0.2) / 1000, 0.35, 0.03 + 0.02 * i);
-      impact(t0 + T / 1000 - 0.02, 0.45 + 0.12 * lv);
+      if (lv === 4) [T - 560, T - 280].forEach(ms => stab(t0 + ms / 1000, 0.5));
+      if (lv >= 2) {
+        master.gain.cancelScheduledValues(tImp - 0.3);
+        master.gain.setValueAtTime(0.85, tImp - 0.16);
+        master.gain.linearRampToValueAtTime(0.06, tImp - 0.13);
+        master.gain.setValueAtTime(0.06, tImp - 0.004);
+        master.gain.linearRampToValueAtTime(0.85, tImp + 0.01);
+      }
+      revealSfx(tImp, lv);
     }
 
     let revealed = false;
@@ -405,13 +536,6 @@ window.ICReveal = (function () {
         an(im, [{ opacity: 0, transform: "scale(.3)" }, { opacity: 1, transform: "scale(1.12)", offset: 0.6 }, { opacity: 1, transform: "scale(1)" }], { duration: 520, delay: hitAt, easing: "cubic-bezier(.2,.9,.2,1)" });
       }
       later(hitAt - 20, () => {
-        const a = audio();
-        if (a) {
-          const tt = a.currentTime;
-          thump(tt, 0.7 + 0.1 * lv, 80);
-          if (lv >= 1) { impact(tt, 0.35 + 0.12 * lv); shimmer(tt + 0.06, 0.04 + 0.015 * lv); }
-          if (lv >= 3) zap(tt + 0.08, 0.2);
-        }
         if (!usePx) {
           const hit = document.createElement("div");
           hit.className = "rvhit"; hit.style.background = c; sc.appendChild(hit);
@@ -444,7 +568,7 @@ window.ICReveal = (function () {
           if (fx.bolt) fxBolt(px, fx.bolt, W, H);
           if (fx.glow) later(250, () => { if (!px.dead) fxGlow(px, fx.glow); });
           if (fx.embers) { px.embers = 5; }
-          if (fx.again) later(520, () => { if (px.dead) return; burst(px, fx, W, H, true); const b = audio(); if (b) { thump(b.currentTime, 0.7, 70); impact(b.currentTime, 0.45); } });
+          if (fx.again) later(520, () => { if (px.dead) return; burst(px, fx, W, H, true); });
           if (!fx.glow) {
             const g = new PIXI.Sprite(px.glow);
             g.anchor.set(0.5); g.x = px.cx; g.y = px.cy; g.tint = px.c; g.blendMode = "add"; px.back.addChild(g);

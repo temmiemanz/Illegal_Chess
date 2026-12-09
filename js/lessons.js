@@ -47,4 +47,74 @@
       ]
     }
   ];
+  const n = s => OF(s.charCodeAt(0) - 97, s.charCodeAt(1) - 49);
+  const pwIs = id => a => a.pw === id;
+  const kmove = (m, g) => !m.pw && ABS(g.sq[m.from]) === 6;
+  const L = (id, piece, name, steps) => ({ name, pw: id, art: "w" + piece, steps });
+  const S = (id, load, rest) => Object.assign({ load, accept: pwIs(id) }, rest);
+  const HOW = "Tap your piece, press its power under the board, then follow the highlights.";
+  root.ICLessons = root.ICLessons.concat([
+    L("spearhead", "p", "Spearhead", [
+      S("spearhead", { p: ["spearhead"] }, { text: "Spearhead: your pawn pokes the enemy in front of it and jumps into that square. " + HOW, fen: "4k3/8/8/4p3/4P3/8/8/4K3 w - - 0 1", hint: ["e4", "e5"] }),
+      { text: "It cannot take queens or kings. You get 2 uses, then it rests for 4 turns." }
+    ]),
+    L("hypergamy", "p", "Hypergamy", [
+      S("hypergamy", { p: ["hypergamy"] }, { text: "Hypergamy: the enemy in front of your pawn just dies. Your pawn stays where it is. " + HOW, fen: "4k3/8/8/4n3/4P3/8/8/4K3 w - - 0 1", hint: ["e4", "e5"] }),
+      { text: "Not queens or kings. 2 uses, 4 turn rest. Evil Hypergamy." }
+    ]),
+    L("advance", "k", "Advance", [
+      S("advance", { k: ["advance"] }, { text: "Advance: every pawn you have steps forward one square, all at once. Use it from your king. " + HOW, fen: "4k3/8/8/8/8/8/PPP2P2/4K3 w - - 0 1", hint: ["e1", "e1"] }),
+      { text: "A pawn that reaches the last rank becomes a queen. 2 uses, 4 turn rest." }
+    ]),
+    L("decree", "k", "Royal Decree", [
+      S("decree", { k: ["decree"] }, { text: "Royal Decree: shove an enemy piece next to your king one square away from it. Pick the black pawn. " + HOW, fen: "4k3/8/8/8/8/3pK3/8/8 w - - 0 1", hint: ["e3", "d3"] }),
+      { text: "The square behind it must be empty. It never works on kings. 2 uses, 4 turn rest." }
+    ]),
+    L("guard", "r", "Royal Guard", [
+      S("guard", { r: ["guard"] }, { text: "Royal Guard: your rook jumps to an empty square right next to your king. " + HOW, fen: "4k3/8/8/8/8/8/8/R3K3 w - - 0 1", hint: ["a1", "a1"] }),
+      { text: "Great for blocking checks fast. 2 uses, 3 turn rest." }
+    ]),
+    L("ricochet", "b", "Ricochet", [
+      S("ricochet", { b: ["ricochet"] }, { text: "Ricochet: the bishop slides to the wall, bounces, and lands after the bounce. It can take the first enemy it hits. " + HOW, fen: "4k3/8/8/8/3B4/8/8/4K3 w - - 0 1", hint: ["d4", "d4"] }),
+      { text: "Kings cannot be taken. 2 uses, 3 turn rest." }
+    ]),
+    L("trample", "n", "Trample", [
+      S("trample", { n: ["trample"] }, { text: "Trample: your knight jumps like normal, but it crushes every enemy pawn around where it lands. " + HOW, fen: "4k3/8/8/8/8/3p4/8/1N2K3 w - - 0 1", hint: ["b1", "c3"] }),
+      { text: "Only 1 use per game, so pick the moment." }
+    ]),
+    L("cannon", "r", "Cannon", [
+      S("cannon", { r: ["cannon"] }, { text: "Cannon: your rook jumps over exactly one piece and captures the next enemy behind it. " + HOW, fen: "4k3/8/8/8/R3p1p1/8/8/4K3 w - - 0 1", hint: ["a4", "g4"] }),
+      { text: "Kings cannot be taken. 2 uses, 4 turn rest." }
+    ]),
+    L("airdrop", "b", "Airdrop", [
+      S("airdrop", { b: ["airdrop"] }, { text: "Airdrop: pick 2 empty squares. After your 2nd turn from now, a bishop lands on each. " + HOW, fen: "4k3/8/8/8/8/8/8/2B1K3 w - - 0 1", hint: ["c1", "c1"] }),
+      { text: "If someone stands on a square when the bishop lands, that bishop is lost. 1 use per game." }
+    ]),
+    L("hydra", "p", "Hydra", [
+      { text: "Hydra is always on. When a pawn of yours is taken, it grows back on its starting square. Move your king to f2 and watch.", fen: "4k3/8/8/8/3p4/4P3/8/4K3 w - - 0 1", load: { p: ["hydra"] }, accept: (m, g) => !m.pw && m.to === n("f2") && ABS(g.sq[m.from]) === 6, reply: { mv: ["d4", "e3"] }, hint: ["e1", "f2"] },
+      { text: "It works 3 times a game. Taken or erased, the pawn comes back if its square is empty." }
+    ]),
+    L("vampirism", "q", "Vampirism", [
+      { text: "Vampirism is always on. When your queen takes a knight or bigger, one used charge comes back. Hypergamy is used up here. Take the knight with your queen.", fen: "4k3/8/8/3n4/8/8/3Q4/4K3 w - - 0 1", load: { q: ["vampirism"], p: ["hypergamy"] }, setup: (g, ps) => { ps.uses[0].hypergamy = 1; ps.cd[0].hypergamy = 0; }, accept: (m, g) => !m.pw && m.to === n("d5") && ABS(g.sq[m.from]) === 5, hint: ["d2", "d5"] },
+      { text: "It refills powers with 2 or more uses. One-use powers do not come back." }
+    ]),
+    L("guilt", "b", "Guilt", [
+      { text: "Guilt is always on. Whatever takes your bishop cannot move for 2 turns. Move your king to f2 and watch the black rook.", fen: "4k3/8/8/8/3r4/8/8/3BK3 w - - 0 1", load: { b: ["guilt"] }, accept: (m, g) => !m.pw && m.to === n("f2") && ABS(g.sq[m.from]) === 6, reply: { mv: ["d4", "d1"] }, hint: ["e1", "f2"] },
+      { text: "Kings are not affected. A frozen piece cannot move but can still be taken." }
+    ]),
+    L("purple", "q", "Hollow Purple", [
+      S("purple", { q: ["purple"] }, { text: "Hollow Purple: your queen fires a beam that erases everything in a line to the edge of the board, even your own pieces. " + HOW + " Tap where the line ends, then Confirm.", fen: "3rk3/pppppppp/8/8/3p4/8/PPPP4/R2QK2R w KQ - 0 1", hint: ["d1", "d8"] }),
+      { text: "Kings block the beam and are never erased. After it fires, your queen rests for 3 turns. 1 use per game." }
+    ]),
+    L("timestop", "k", "Time Stop", [
+      S("timestop", { k: ["timestop"] }, { text: "Time Stop: the whole world freezes. Every piece, even yours, cannot move. Only your king can. " + HOW, fen: "4k3/8/8/8/3p4/8/8/R2QK2R w KQ - 0 1", reply: { pass: true }, hint: ["e1", "e1"] }),
+      { text: "Time is stopped. Black skips its turn. Walk your king one step.", accept: kmove, reply: { pass: true } },
+      { text: "Black is frozen again, so you move again. One more king step!", accept: kmove },
+      { text: "That was 2 free moves. Then time starts again. 1 use per game." }
+    ]),
+    L("bankai", "p", "Bankai", [
+      S("bankai", { p: ["bankai"] }, { text: "Bankai: a pawn that has moved at least twice slides like a queen for one move. " + HOW, fen: "4k3/8/8/8/4P3/8/8/4K3 w - - 0 1", setup: (g, ps) => { ps.pw[n("e4")] = { m: 3, f: 4 }; }, hint: ["e4", "e4"] }),
+      { text: "It cannot land on its own back rank. Reach the last rank and it promotes. 2 uses per game." }
+    ])
+  ]);
 })(window);

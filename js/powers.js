@@ -34,9 +34,9 @@
     { id: "guilt", name: "Guilt", piece: "b", cat: "random", rarity: "rare", kind: "passive", uses: 0, cd: 0, aim: "",
       desc: "Whatever takes this bishop cannot move for 2 turns. Not kings.", quote: "Guilt is just a move you can't take back." },
     { id: "purple", name: "Hollow Purple", piece: "q", cat: "anime", rarity: "legendary", kind: "active", uses: 1, cd: 0, aim: "line",
-      desc: "Erase everything in a 5-square line, yours too. Kings stop it. Your queen rests 3 turns.", quote: "Throughout Heaven and Earth, I alone am the honored one." },
+      desc: "Erase everything in a straight line to the edge of the board, yours too. Kings block it. Your queen rests 3 turns.", quote: "Throughout Heaven and Earth, I alone am the honored one." },
     { id: "timestop", name: "Time Stop", piece: "k", cat: "anime", rarity: "legendary", kind: "active", uses: 1, cd: 0, aim: "now",
-      desc: "Freeze pieces within 4 squares of your king for 2 turns. Frozen pieces cannot take kings. Never forces a draw.", quote: "ZA WARUDO!" },
+      desc: "Time stops. Every piece freezes, even yours, but your king can still move. You get 2 free king moves.", quote: "ZA WARUDO!" },
     { id: "bankai", name: "Bankai", piece: "p", cat: "anime", rarity: "legendary", kind: "active", uses: 2, cd: 0, aim: "target",
       desc: "A pawn that has moved twice is a queen for one move. Reach the last rank to keep it.", quote: "Bankai! Tensa Zangetsu." }
   ];
@@ -67,7 +67,7 @@
     return o;
   }
   function newState(g, loadW, loadB) {
-    const ps = { load: [normLoad(loadW), normLoad(loadB)], uses: [{}, {}], cd: [{}, {}], hydra: [3, 3], fz: [], drops: [], pw: {} };
+    const ps = { load: [normLoad(loadW), normLoad(loadB)], uses: [{}, {}], cd: [{}, {}], hydra: [3, 3], fz: [], drops: [], pw: {}, ts: null };
     for (let s = 0; s < 64; s++) if (ABS(g.sq[s]) === 1) ps.pw[s] = { m: 0, f: FILE(s) };
     return ps;
   }
@@ -106,7 +106,12 @@
   function legalMoves(g, ps) {
     const white = g.wtm, out = [];
     for (const m of E.generatePseudo(g)) {
-      if (ps.fz.length && frozenAt(ps, g, m.from)) continue;
+      if (ABS(g.sq[m.to]) === 6) continue;
+      if (ps.fz.length) {
+        if (frozenAt(ps, g, m.from)) continue;
+        if (m.flag === E.FLAG.CastleKing && frozenAt(ps, g, m.from + 3)) continue;
+        if (m.flag === E.FLAG.CastleQueen && frozenAt(ps, g, m.from - 4)) continue;
+      }
       g.make(m);
       const bad = inCheckPw(g, ps, white);
       g.unmake();
@@ -115,7 +120,7 @@
     return out;
   }
 
-  function newInfo(kind, white) { return { kind, white, pw: "", from: -1, to: -1, moved: [], removed: [], added: [], promoted: [], notes: [], thaw: [] }; }
+  function newInfo(kind, white) { return { kind, white, pw: "", from: -1, to: -1, moved: [], removed: [], added: [], promoted: [], notes: [], thaw: [], fx: [] }; }
   function sqn(s) { return E.sqName(s); }
 
   function takeAt(g, ps, sq, by, bySq, info) {
@@ -157,6 +162,7 @@
     });
     if (best) {
       ps.uses[s][best] = usesLeft(ps, white, best) + 1;
+      info.fx.push({ t: "vamp", id: best });
       info.notes.push({ id: "vampirism", white, text: "Vampirism gave back a charge of " + BYID[best].name });
     }
   }
@@ -171,6 +177,7 @@
           ps.pw[start] = { m: 0, f: r.tr.f };
           ps.hydra[s]--;
           info.added.push({ sq: start, pc: r.pc });
+          info.fx.push({ t: "hydra", sq: start });
           info.notes.push({ id: "hydra", white, text: "Hydra grew a pawn back on " + sqn(start) });
         }
       }
@@ -179,6 +186,7 @@
         if (t === 3 && has(ps, white, "guilt") && bt !== 6 && g.sq[r.bySq] !== 0 && (g.sq[r.bySq] > 0) === bw) {
           ps.fz = ps.fz.filter(e => e.sq !== r.bySq);
           ps.fz.push({ sq: r.bySq, pc: g.sq[r.bySq], side: sd(bw), t: 2, n: 1 });
+          info.fx.push({ t: "guilt", sq: r.bySq });
           info.notes.push({ id: "guilt", white, text: "Guilt froze the piece on " + sqn(r.bySq) + " for 2 turns" });
         }
         if (bt === 5 && t >= 2 && has(ps, bw, "vampirism")) recharge(ps, bw, info);
@@ -196,6 +204,7 @@
       else if (g.sq[e.sq] === e.pc) { info.thaw.push(e.sq); info.notes.push({ id: "", white: e.pc > 0, text: "The piece on " + sqn(e.sq) + " can move again" }); }
     }
     ps.fz = keep;
+    if (ps.ts && !ps.fz.length) { ps.ts = null; info.fx.push({ t: "tsend" }); }
     const rest = [];
     for (const d of ps.drops) {
       if (d.side === s) { if (d.n) d.n = 0; else d.t--; }
@@ -204,6 +213,7 @@
         const pc = d.side === 0 ? 3 : -3;
         g.sq[d.sq] = pc;
         info.added.push({ sq: d.sq, pc });
+        info.fx.push({ t: "drop", sq: d.sq });
         info.notes.push({ id: "airdrop", white: d.side === 0, text: "Airdrop: a bishop landed on " + sqn(d.sq) });
       } else info.notes.push({ id: "airdrop", white: d.side === 0, text: "Airdrop missed. " + sqn(d.sq) + " was taken" });
     }
@@ -234,7 +244,7 @@
   function purpleLine(g, from, dx, dy) {
     const out = [];
     let f = FILE(from), r = RANK(from);
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 8; k++) {
       f += dx; r += dy;
       if (!ONB(f, r)) break;
       const s = OF(f, r);
@@ -295,7 +305,7 @@
     for (let s = 0; s < 64; s++) if (g.sq[s] === t) out.push(s);
     return out;
   }
-  const MOVES_PIECE = { spearhead: 1, guard: 1, ricochet: 1, trample: 1, cannon: 1, bankai: 1, purple: 1 };
+  const MOVES_PIECE = { spearhead: 1, guard: 1, ricochet: 1, trample: 1, cannon: 1, bankai: 1, purple: 1, hypergamy: 1, decree: 1, advance: 1, timestop: 1 };
 
   const GEN = {
     spearhead(g, ps, white, s) {
@@ -365,12 +375,7 @@
       return out;
     },
     timestop(g, ps, white, s) {
-      const k = g.kingSquare(white);
-      if (k < 0) return [];
-      for (let q = 0; q < 64; q++) {
-        if (!enemyAt(g, q, white) || ABS(g.sq[q]) === 6) continue;
-        if (Math.max(Math.abs(FILE(q) - FILE(k)), Math.abs(RANK(q) - RANK(k))) <= 4) return [{ pw: "timestop", from: s, to: s }];
-      }
+      for (let q = 0; q < 64; q++) if (enemyAt(g, q, white) && !frozenAt(ps, g, q)) return [{ pw: "timestop", from: s, to: s }];
       return [];
     },
     bankai(g, ps, white, s) {
@@ -428,12 +433,14 @@
       ps.fz.push({ sq: a.from, pc: q, side: sd(white), t: 3, n: 1 });
     },
     timestop(g, ps, a, info, white) {
-      const k = g.kingSquare(white);
+      ps.ts = { s: sd(white) };
       for (let q = 0; q < 64; q++) {
-        if (!enemyAt(g, q, white) || ABS(g.sq[q]) === 6) continue;
-        if (Math.max(Math.abs(FILE(q) - FILE(k)), Math.abs(RANK(q) - RANK(k))) > 4) continue;
+        const pc = g.sq[q];
+        if (!pc) continue;
+        const mine = (pc > 0) === white;
+        if (mine && ABS(pc) === 6) continue;
         ps.fz = ps.fz.filter(e => e.sq !== q);
-        ps.fz.push({ sq: q, pc: g.sq[q], side: sd(!white), t: 2 });
+        ps.fz.push(mine ? { sq: q, pc, side: sd(white), t: 2, n: 1 } : { sq: q, pc, side: sd(!white), t: 2 });
         info.frozen = (info.frozen || []).concat(q);
       }
     },
@@ -536,8 +543,8 @@
     const moves = legalMoves(g, ps);
     const chk = inCheckPw(g, ps, white);
     if (moves.length === 0 && !anyAction(g, ps, white)) {
-      if (chk) return E.RESULT.Checkmate;
       if (ps.fz.some(e => e.side === sd(white) && g.sq[e.sq] === e.pc)) return PASS;
+      if (chk) return E.RESULT.Checkmate;
       return E.RESULT.Stalemate;
     }
     if (g.half >= 100) return E.RESULT.DrawFifty;
@@ -553,13 +560,14 @@
     if (a.pw === "airdrop") return 380;
     if (a.pw === "purple") return -150;
     if (a.pw === "timestop") {
-      const white = g.wtm, k = g.kingSquare(white);
-      let sum = 0;
-      for (let q = 0; q < 64; q++) {
-        if (!enemyAt(g, q, white) || ABS(g.sq[q]) === 6) continue;
-        if (Math.max(Math.abs(FILE(q) - FILE(k)), Math.abs(RANK(q) - RANK(k))) <= 4) sum += VAL[ABS(g.sq[q])] / 6;
+      const best = {}, ks = g.kingSquare(g.wtm);
+      for (const m of E.generatePseudo(g)) {
+        if (m.from !== ks) continue;
+        const v = g.sq[m.to] ? ABS(g.sq[m.to]) : 0;
+        if (v && v !== 6) best[m.to] = VAL[v];
       }
-      return sum;
+      const vals = Object.values(best).sort((x, y) => y - x);
+      return Math.round(((vals[0] || 0) + (vals[1] || 0)) * 0.9);
     }
     return 0;
   }

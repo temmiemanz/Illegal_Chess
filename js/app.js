@@ -3,7 +3,7 @@
   const E = window.ICEngine, N = window.ICNotation;
   const OF = E.OF, FILE = E.FILE, RANK = E.RANK, ABS = E.ABS;
 
-  const V = window.ICVariants, C = window.ICContent, P = window.ICPowers;
+  const V = window.ICVariants, C = window.ICContent, P = window.ICPowers, Fxp = window.ICPfx;
   const RCOL = { common: "#b1b1b1", rare: "#4da7e5", epic: "#b259d3", legendary: "#d37841" };
   const ROSTER = C.BOTS.map(b => [b.name, b.rating, b.level]);
   const BOT_ART = C.BOTS.map(b => b.art);
@@ -261,7 +261,7 @@
   let replyGen = -1;
   let reqId = 0;
   const Save = window.ICSave, Fx = window.ICFx, ALL_LESSONS = window.ICLessons;
-  function lessonsNow() { return ALL_LESSONS; }
+  function lessonsNow() { return ALL_LESSONS.filter(L => !L.pw || Save.has("pw", L.pw)); }
   let LESSONS = lessonsNow();
   let mode = "game";
   let teachBusy = false;
@@ -281,7 +281,7 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=24");
+      worker = new Worker("js/worker.js?v=25");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId, P.anyLoad(ps)); };
     } catch (err) { worker = null; }
@@ -355,10 +355,12 @@
     return row.filter(Boolean).map(id => P.BYID[id]);
   }
   function decorate(el, p, frozen) {
-    const list = mode === "teach" ? [] : loadFor(p > 0, ABS(p));
-    const sg = list.map(x => x.id).join(",") + (frozen ? "|f" : "");
+    const list = mode === "teach" && !teachPw() ? [] : loadFor(p > 0, ABS(p));
+    const free = !!ps.ts && ABS(p) === 6 && (p > 0 ? 0 : 1) === ps.ts.s;
+    const sg = list.map(x => x.id).join(",") + (frozen ? "|f" : "") + (free ? "|k" : "");
     if (el.dataset.dec === sg) return;
     el.dataset.dec = sg;
+    el.classList.toggle("free", free);
     const old = el.querySelector(".gems");
     if (old) old.remove();
     el.classList.toggle("frozen", !!frozen);
@@ -382,7 +384,7 @@
       let el = pieceEls[s];
       if (!el) { el = document.createElement("div"); el.className = "pc born"; boardEl.appendChild(el); pieceEls[s] = el; }
       setArt(el, p);
-      decorate(el, p, live && mode !== "teach" && !!P.frozenAt(ps, st, s));
+      decorate(el, p, live && (mode !== "teach" || teachPw()) && !!P.frozenAt(ps, st, s));
       const { x, y } = xy(s);
       el.style.left = (x * 12.5) + "%";
       el.style.top = (y * 12.5) + "%";
@@ -427,7 +429,7 @@
     }
   }
 
-  function render() { renderPieces(); renderHighlights(); updateCards(); markCurrent(); syncReviewBtn(); renderBanner(); renderPbar(); if (review) renderFb(); }
+  function render() { Fxp.world(!!ps.ts && !gameOver && mode !== "teach"); renderPieces(); renderHighlights(); updateCards(); markCurrent(); syncReviewBtn(); renderBanner(); renderPbar(); if (review) renderFb(); }
 
   function updateCards() {
     const start = { 1: 8, 2: 2, 3: 2, 4: 2, 5: 1 };
@@ -476,8 +478,8 @@
 
   function humanToMove() {
     if (mode === "teach") return !teachBusy && game.wtm;
-    if (mode === "local") return !gameOver && isLive();
-    return !gameOver && !thinking && isLive() && game.wtm === humanWhite;
+    if (mode === "local") return !gameOver && !fxBusy && isLive();
+    return !gameOver && !thinking && !fxBusy && isLive() && game.wtm === humanWhite;
   }
 
   function own(white) { return mode === "local" ? white === game.wtm : white === humanWhite; }
@@ -504,7 +506,9 @@
     renderPbar();
   }
 
+  function teachPw() { return mode === "teach" && !!LESSONS[lessonIdx] && !!LESSONS[lessonIdx].pw; }
   function chooseMove(targets) {
+    if (mode === "teach" && teachPw()) { applyTeachAct(targets.find(t => t.promo === 5) || targets[0]); return; }
     if (mode === "teach") { applyTeach(targets.find(t => t.promo === 5) || targets[0]); return; }
     if (targets.length === 1) { applyHuman(targets[0]); return; }
     showPromo(game.wtm, promo => {
@@ -513,12 +517,36 @@
     });
   }
 
+  let fxBusy = false;
+  function fxCtx(m) {
+    const br = boardEl.getBoundingClientRect(), w = br.width / 8;
+    return {
+      rect: s => { const p = xy(s); return { x: br.left + p.x * w, y: br.top + p.y * w, w, h: w }; },
+      vanish: s => { const el = pieceEls[s]; if (el) el.classList.add("vanish"); },
+      line: m && m.pw === "purple" ? P.purpleLine(game, m.from, m.dx, m.dy) : [],
+      FILE, RANK, OF
+    };
+  }
+  function playPly(m, done) {
+    const run = () => {
+      const w = game.wtm;
+      const info = pushPly(m);
+      selected = -1; legalSel = [];
+      render();
+      Fxp.post(info, m, w, fxCtx(m));
+      done();
+    };
+    if (m.pw && Fxp.hasPre(m.pw)) {
+      fxBusy = true;
+      armed = null;
+      render();
+      Fxp.pre(m, game.wtm, fxCtx(m)).then(() => { fxBusy = false; run(); });
+    } else run();
+  }
   function applyHuman(m) {
     armed = null;
-    pushPly(m);
-    selected = -1; legalSel = [];
-    render();
-    afterPly();
+    if (mode === "teach") { applyTeachAct(m); return; }
+    playPly(m, afterPly);
   }
   function afterPly() {
     const g0 = gen;
@@ -545,7 +573,7 @@
       const pd = P.BYID[m.pw];
       let extra = "";
       if (m.pw === "purple") extra = ". " + info.removed.length + (info.removed.length === 1 ? " piece" : " pieces") + " erased";
-      else if (m.pw === "timestop") extra = ". " + (info.frozen ? info.frozen.length : 0) + " pieces frozen for 2 turns";
+      else if (m.pw === "timestop") extra = ". Time stopped. Only the king can move for 2 turns";
       else if (info.removed.length) extra = ". " + info.removed.length + (info.removed.length === 1 ? " piece" : " pieces") + " taken";
       addLog("<b>" + who(white) + "</b> used " + pd.name + extra, RCOL[pd.rarity]);
     }
@@ -572,7 +600,7 @@
       rec = m;
     }
     if (mode === "game" && wasWhite === humanWhite) gameCaps += info.removed.filter(r => (r.pc > 0) !== wasWhite).length;
-    plies.push({ mv: rec, san, white: wasWhite });
+    plies.push({ mv: rec, san, white: wasWhite, pw: m.pw || "" });
     snaps.push(game.toFen());
     keys.push(posKey(game) + "|" + P.sig(ps));
     viewPly = plies.length;
@@ -591,7 +619,7 @@
     const white = game.wtm, num = game.full;
     pstack.push({ g: game.clone(), ps: JSON.stringify(ps) });
     const info = P.doPass(game, ps);
-    plies.push({ mv: { from: -1, to: -1, flag: 0, promo: 0 }, san: "pass", white });
+    plies.push({ mv: { from: -1, to: -1, flag: 0, promo: 0 }, san: "pass", white, pass: true });
     snaps.push(game.toFen());
     keys.push(posKey(game) + "|" + P.sig(ps));
     viewPly = plies.length;
@@ -659,7 +687,7 @@
     }
     if (act) applyHuman(act);
   }
-  const NOW_TEXT = { advance: "Advance: every pawn that can step forward will.", timestop: "Time Stop: freeze the marked enemy pieces for 2 turns?" };
+  const NOW_TEXT = { advance: "Advance: every pawn that can step forward will.", timestop: "Time Stop: freeze everything for 2 turns? Only your king can move." };
   function renderBanner() {
     if (!armed || !humanToMove()) { bslot.innerHTML = ""; return; }
     const a = armed, p = P.BYID[a.id];
@@ -698,7 +726,7 @@
       "<div class='tx'><div class='nmx'>" + p.name + "</div><div class='ty' style='color:" + c + "'>" + tag + "</div><div class='st'>" + txt + "</div>" + st + "</div></button>";
   }
   function renderPbar() {
-    if (mode !== "game") { pbarEl.innerHTML = ""; return; }
+    if (mode !== "game" && !teachPw()) { pbarEl.innerHTML = ""; return; }
     const t = selected >= 0 && isLive() && game.sq[selected] !== 0 && own(game.sq[selected] > 0) ? ABS(game.sq[selected]) : 0;
     if (!t) { pbarEl.innerHTML = "<div class='pw hint'>Tap one of your pieces to see its powers.</div>"; return; }
     const key = GLYPH[t][1], row = ps.load[humanWhite ? 0 : 1][key];
@@ -706,7 +734,7 @@
   }
   function noTarget(id) {
     return { spearhead: "No enemy in front of this pawn", hypergamy: "No enemy in front of this pawn", advance: "No pawn can step forward", decree: "No enemy next to your king", guard: "No free square next to your king",
-      ricochet: "No bounce shot from here", trample: "No empty square to jump to", cannon: "No piece to jump and capture", purple: "Nothing to aim at", timestop: "No enemy within 4 squares of your king", bankai: "Needs a pawn that has moved twice" }[id] || "No target";
+      ricochet: "No bounce shot from here", trample: "No empty square to jump to", cannon: "No piece to jump and capture", purple: "Nothing to aim at", timestop: "Nothing to freeze", bankai: "Needs a pawn that has moved twice" }[id] || "No target";
   }
   function armPower(id) {
     if (!humanToMove() || selected < 0) return;
@@ -815,10 +843,7 @@
         if (alt) pick = E.mv(alt.from, alt.to, alt.flag, alt.promo);
       }
       if (!pick) { liveStatus(); return; }
-      pushPly(pick);
-      selected = -1; legalSel = [];
-      render();
-      afterPly();
+      playPly(pick, afterPly);
     }, wait);
   }
 
@@ -941,13 +966,14 @@
   }
   function setStatus(t, bold) { statusEl.textContent = t; statusEl.classList.toggle("b", !!bold); }
 
-  function settle(res) {
+  function settle(res, noPay) {
     lastNote = "";
     if (mode !== "game" || recorded) { lastReward = 0; return; }
     recorded = true;
     if (voided) { lastReward = 0; lastNote = "Undo was used, so this game does not count."; return; }
     if (res === "w") lastNote = Save.winPay(botIndex, ROSTER[botIndex][1]).first ? "First win bonus" : "Rematch win";
-    lastReward = Save.result(botIndex, res, gameCaps);
+    lastReward = Save.result(botIndex, res, gameCaps, noPay);
+    if (noPay) lastNote = "Resigning pays nothing.";
   }
   function endScreen(title, sub, kind) {
     syncReviewBtn();
@@ -971,11 +997,11 @@
           : note ? "<p class='enote'>" + note + "</p>" : "") +
       "<button class='btn' id='again'>Rematch</button>" +
       "<div class='ebtns'><button class='btn ghost' id='toMenu'>Menu</button>" +
-      "<button class='btn ghost' id='close'>" + (P.anyLoad(ps) ? "Close" : "Review moves") + "</button></div></div></div>";
+      "<button class='btn ghost' id='close'>Review moves</button></div></div></div>";
     openOverlay();
     document.getElementById("again").onclick = () => { hideOverlay(); newGame(); };
     document.getElementById("toMenu").onclick = showBots;
-    document.getElementById("close").onclick = () => { hideOverlay(); if (!P.anyLoad(ps)) startReview(); };
+    document.getElementById("close").onclick = () => { hideOverlay(); startReview(); };
     if (rw) setTimeout(() => Fx.countUp(document.getElementById("rw"), rw, 700), 350);
     if (kind === "win") setTimeout(() => Fx.confetti(window.innerWidth / 2, window.innerHeight / 3, 110), 300);
   }
@@ -996,6 +1022,7 @@
     humanWhite = mode === "local" || sideChoice === "w" ? true : sideChoice === "b" ? false : Math.random() < 0.5;
     flip = !humanWhite;
     game = E.startPosition();
+    Fxp.warm();
     const bl = mode === "local" ? {} : C.BOTS[botIndex].pw, hl = mode === "local" ? {} : Save.loadout();
     ps = P.newState(game, humanWhite ? hl : bl, humanWhite ? bl : hl);
     resetLog();
@@ -1069,6 +1096,10 @@
   const muteBtn = document.getElementById("muteBtn");
   function paintMute() { muteBtn.textContent = Sound.isMuted() ? "Sound: off" : "Sound: on"; }
   muteBtn.onclick = () => { Sound.toggle(); paintMute(); Sound.unlock(); };
+  const fxBtn = document.getElementById("fxBtn");
+  function paintFx() { fxBtn.textContent = Fxp.enabled() ? "Effects: on" : "Effects: off"; }
+  fxBtn.onclick = () => { Fxp.setEnabled(!Fxp.enabled()); paintFx(); if (Fxp.enabled()) Fxp.warm(); };
+  paintFx();
   paintMute();
   document.getElementById("undoBtn").onclick = onUndo;
   document.getElementById("reviewBtn").onclick = startReview;
@@ -1097,7 +1128,7 @@
     if (gameOver) return; gameOver = true;
     const loserWhite = mode === "local" ? game.wtm : humanWhite;
     resultTag = loserWhite ? "0-1" : "1-0";
-    settle("l");
+    settle("l", true);
     endScreen("Resigned", (loserWhite ? "White" : "Black") + " resigned.", mode === "local" ? "win" : "lose");
   };
 
@@ -1136,7 +1167,8 @@
     good: { label: "Good", sym: "•", color: "#9bb58a" },
     inaccuracy: { label: "Inaccuracy", sym: "?!", color: "#f0a35e" },
     mistake: { label: "Mistake", sym: "?", color: "#e8793d" },
-    blunder: { label: "Blunder", sym: "??", color: "#e0524d" }
+    blunder: { label: "Blunder", sym: "??", color: "#e0524d" },
+    pass: { label: "Skipped", sym: "-", color: "#7a8a7a" }
   };
   const QORDER = ["brilliant", "great", "best", "excellent", "good", "inaccuracy", "mistake", "blunder"];
   const Analyzer = (function () {
@@ -1186,7 +1218,7 @@
     function init() {
       if (w || inline) return Promise.resolve();
       try {
-        w = new Worker("js/worker.js?v=23");
+        w = new Worker("js/worker.js?v=25");
         w.onmessage = e => { const j = jobs[e.data.id]; if (j) { delete jobs[e.data.id]; j(e.data.analysis); } };
         w.onerror = () => { w = null; inline = true; Object.keys(jobs).forEach(k => { const j = jobs[k]; delete jobs[k]; j(undefined); }); };
       } catch (e) { w = null; inline = true; }
@@ -1219,18 +1251,19 @@
     const q = [], loss = [], acc = { w: [], b: [] }, best = [];
     for (let k = 1; k < R.length; k++) {
       const pl = plies[k - 1];
+      if (pl.pass) { q.push("pass"); loss.push(0); best.push(null); continue; }
       const before = R[k - 1], after = R[k];
       const wb = winPct(before.cp), wa = winPct(-after.cp);
       const l = Math.max(0, wb - wa);
       const st0 = new E.State().loadFen(snaps[k - 1]);
       const bm = before.best ? uciToMove(st0, before.best) : null;
-      const isBest = !!bm && bm.from === pl.mv.from && bm.to === pl.mv.to && (bm.flag !== E.FLAG.Promotion || bm.promo === pl.mv.promo);
+      const isBest = !pl.pw && !!bm && bm.from === pl.mv.from && bm.to === pl.mv.to && (bm.flag !== E.FLAG.Promotion || bm.promo === pl.mv.promo);
       let c;
       if (isBest || l <= 0.005) {
         c = "best";
         const alt = before.alt === null ? null : winPct(before.alt);
         if (isBest && alt !== null && wb - alt >= 0.15 && wb < 0.9) c = "great";
-        if ((isBest || l <= 0.01) && wb < 0.8 && wa >= 0.45) {
+        if (!pl.pw && (isBest || l <= 0.01) && wb < 0.8 && wa >= 0.45) {
           const st1 = new E.State().loadFen(snaps[k]);
           const pv = PVAL[ABS(st0.sq[pl.mv.from])] || 0;
           const cv = PVAL[ABS(st0.sq[pl.mv.to])] || 0;
@@ -1253,15 +1286,15 @@
     const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
     const counts = { w: {}, b: {} };
     QORDER.forEach(k => { counts.w[k] = 0; counts.b[k] = 0; });
-    q.forEach((c, i) => { counts[plies[i].white ? "w" : "b"][c]++; });
+    q.forEach((c, i) => { if (counts.w[c] !== undefined) counts[plies[i].white ? "w" : "b"][c]++; });
     return { q, loss, best, R, acc: { w: avg(acc.w), b: avg(acc.b) }, counts };
   }
 
   function syncReviewBtn() {
     const b = document.getElementById("reviewBtn");
     const pg = P.anyLoad(ps);
-    b.disabled = !(gameOver && plies.length > 0) || pg;
-    b.title = pg ? "Reviews are off in power games" : "";
+    b.disabled = !(gameOver && plies.length > 0);
+    b.title = "";
   }
   function resetReview() {
     reviewRun++;
@@ -1276,9 +1309,9 @@
     const box = document.getElementById("reviewBox");
     box.classList.remove("hide");
     box.innerHTML = "<div class='rvprog'><span>Reviewing your game</span><div class='sbar'><i id='rvBar' style='width:0%'></i></div></div>";
-    const useJs = false;
+    const useJs = P.anyLoad(ps);
     const AN = useJs ? JsAnalyzer : Analyzer;
-    if (useJs) box.insertAdjacentHTML("beforeend", "<p class='rvnote'>Special piece games are reviewed with the built-in engine, so it takes a little longer.</p>");
+    if (useJs) box.insertAdjacentHTML("beforeend", "<p class='rvnote'>Power games are reviewed with the built-in engine, so it takes a little longer. Powers are rated against normal chess moves.</p>");
     try { await AN.init(); } catch (e) {
       if (run === reviewRun) box.innerHTML = "<p class='rvnote'>Review needs the chess engine. Open the website or use Play.bat.</p>";
       return;
@@ -1287,7 +1320,8 @@
     const fens = snaps.slice();
     for (let i = 0; i <= n; i++) {
       if (run !== reviewRun) return;
-      R.push(await AN.evalPos(fens[i]));
+      if (i > 0 && i < n && plies[i].pass) R.push({ cp: -R[i - 1].cp, alt: null, best: null });
+      else R.push(await AN.evalPos(fens[i]));
       const bar = document.getElementById("rvBar");
       if (bar) bar.style.width = Math.round(100 * (i + 1) / (n + 1)) + "%";
     }
@@ -1362,6 +1396,7 @@
     setTimeout(() => {
       from.classList.add("hide");
       from.classList.remove("out");
+      if (name !== "play") Fxp.world(false);
       if (name !== "play") { mode = "game"; document.getElementById("screenPlay").classList.remove("teach"); }
       const prevScreen = curScreen;
       curScreen = name;
@@ -1504,7 +1539,7 @@
       const c = document.createElement("button");
       c.className = "bot" + (done[L.name] ? " done" : "");
       c.style.setProperty("--i", shown++);
-      c.innerHTML = lessonDisc(L) + "<span class='bn'>" + L.name + "</span><span class='be'>" + L.steps.length + " steps</span>" +
+      c.innerHTML = (L.pw && fl.indexOf(L.pw) >= 0 ? "<i class='shstar'>*</i>" : "") + lessonDisc(L) + "<span class='bn'>" + L.name + "</span><span class='be'>" + (L.pw ? "Power &middot; " : "") + L.steps.length + (L.steps.length === 1 ? " step" : " steps") + "</span>" +
         "<span class='bt'>" + (done[L.name] ? "Completed" : "New") + "</span>";
       c.onclick = () => startLesson(i);
       grid.appendChild(c);
@@ -1529,7 +1564,8 @@
     hintMove = null; teachBusy = false;
     if (st.fen) {
       game = new E.State().loadFen(st.fen);
-      ps = P.newState(game, {}, {});
+      ps = P.newState(game, st.load || {}, {});
+      if (st.setup) st.setup(game, ps);
       humanWhite = true; flip = false; gameOver = false; thinking = false;
       resetHistory();
       for (const k in pieceEls) { pieceEls[k].remove(); delete pieceEls[k]; }
@@ -1571,6 +1607,35 @@
       stepIdx++;
       if (stepIdx >= L.steps.length) finishLesson(); else loadStep();
     }, 1000);
+  }
+  function applyTeachAct(a) {
+    const L = LESSONS[lessonIdx], st = L.steps[stepIdx];
+    selected = -1; legalSel = []; armed = null;
+    if (!st.accept || !st.accept(a, game)) {
+      Sound.incorrect();
+      boardEl.classList.remove("shake"); void boardEl.offsetWidth; boardEl.classList.add("shake");
+      render();
+      return;
+    }
+    teachBusy = true; hintMove = null;
+    const cut = a.pw && Fxp.hasPre(a.pw);
+    playPly(a, () => {
+      setTimeout(() => Sound.correct(), 170);
+      const r = boardEl.getBoundingClientRect(), p = xy(a.to >= 0 ? a.to : a.from);
+      Fx.confetti(r.left + (p.x + 0.5) * r.width / 8, r.top + (p.y + 0.5) * r.height / 8, 26);
+      if (st.reply) setTimeout(() => teachReply(st.reply), 800);
+      setTimeout(() => {
+        stepIdx++;
+        if (stepIdx >= L.steps.length) finishLesson(); else loadStep();
+      }, st.reply ? 2400 : cut ? 2200 : 1300);
+    });
+  }
+  function teachReply(r) {
+    if (mode !== "teach") return;
+    if (r.pass) { passTurn(); render(); return; }
+    const sq = s => OF(s.charCodeAt(0) - 97, s.charCodeAt(1) - 49);
+    const f = P.legalMoves(game, ps).find(x => x.from === sq(r.mv[0]) && x.to === sq(r.mv[1]));
+    if (f) playPly(E.mv(f.from, f.to, f.flag, f.promo), () => {});
   }
   function finishLesson() {
     const L = LESSONS[lessonIdx];
@@ -1800,6 +1865,7 @@
   document.getElementById("hintBtn").onclick = () => {
     const st = LESSONS[lessonIdx].steps[stepIdx];
     if (!st.accept || teachBusy) return;
+    if (st.hint) { const sq = s => OF(s.charCodeAt(0) - 97, s.charCodeAt(1) - 49); hintMove = { from: sq(st.hint[0]), to: sq(st.hint[1]) }; renderHighlights(); return; }
     hintMove = E.generateLegal(game).find(m => st.accept(m, game)) || null;
     renderHighlights();
   };

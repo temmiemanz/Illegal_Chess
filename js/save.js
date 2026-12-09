@@ -176,7 +176,7 @@
       const base = this.base(idx);
       return { first, pay: first ? base : Math.max(5, Math.floor(base * 0.75 / 5) * 5) };
     },
-    result(botIdx, res, caps) {
+    result(botIdx, res, caps, noPay) {
       const s = d.stats;
       const b = s.bots[botIdx] || (s.bots[botIdx] = { w: 0, l: 0, d: 0 });
       let gain;
@@ -187,6 +187,7 @@
       if (res === "w") { gain = this.winPay(botIdx).pay; s.wins++; b.w++; if (botIdx > s.best) s.best = botIdx; bump("win", 1); }
       else if (res === "d") { gain = Math.max(5, Math.round(this.base(botIdx) * 0.25 / 5) * 5); s.draws++; b.d++; }
       else { gain = Math.max(5, Math.round(this.base(botIdx) * 0.1 / 5) * 5); s.losses++; b.l++; }
+      if (noPay) gain = 0;
       earn(gain);
       persist();
       return gain;
@@ -238,6 +239,7 @@
         for (const t of pool) { r -= wt(t); if (r <= 0) { hit = t; break; } }
         d.owned.pw.push(hit.id);
         d.fresh.inv.push(hit.id);
+        d.fresh.learn.push(hit.id);
         res = { kind: "pw", id: hit.id, rarity: hit.rarity };
       }
       persist();

@@ -675,13 +675,23 @@
     const rw = lastReward, note = lastNote;
     lastReward = 0;
     lastNote = "";
+    const k = mode === "local" ? "over" : kind === "win" ? "win" : kind === "lose" ? "lose" : "draw";
+    const vs = mode === "local" ? "" : ROSTER[botIndex][0];
+    const kick = { win: "Victory over " + vs, lose: "Lost to " + vs, draw: "Draw with " + vs, over: "Game over" }[k];
+    const art = k === "lose" ? BOT_ART[botIndex] : k === "win" && !humanWhite ? "bk" : "wk";
+    const mv = Math.ceil(plies.length / 2);
+    let line = sub + " " + mv + (mv === 1 ? " move" : " moves");
+    if (mode !== "local") line += ", " + gameCaps + (gameCaps === 1 ? " piece taken." : " pieces taken.");
+    else line += ".";
     overlay.innerHTML =
-      "<div class='modal'><h3>" + title + "</h3><p>" + sub + "</p>" +
-      (rw ? "<div class='reward'><span class='coin'></span>+<b id='rw'>0</b></div>" : "") +
-      (note ? "<p class='note'>" + note + "</p>" : "") +
+      "<div class='modal end " + k + "'><div class='eh'>" + discHtml(art) +
+      "<div><span class='ek'>" + kick + "</span><h3>" + title + "</h3></div></div>" +
+      "<div class='eb'><p class='esum'>" + line + "</p>" +
+      (rw ? "<div class='erw'><span class='coin'></span><b>+<span id='rw'>0</span></b><em>" + (note || "") + "</em></div>"
+          : note ? "<p class='enote'>" + note + "</p>" : "") +
       "<button class='btn' id='again'>Rematch</button>" +
-      "<button class='btn ghost' id='toMenu'>Menu</button>" +
-      "<button class='btn ghost' id='close'>Review moves</button></div>";
+      "<div class='ebtns'><button class='btn ghost' id='toMenu'>Menu</button>" +
+      "<button class='btn ghost' id='close'>Review moves</button></div></div></div>";
     openOverlay();
     document.getElementById("again").onclick = () => { hideOverlay(); newGame(); };
     document.getElementById("toMenu").onclick = showBots;

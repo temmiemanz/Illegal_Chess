@@ -237,6 +237,7 @@
   const overlay = document.getElementById("overlay");
 
   let game = E.startPosition();
+  let varGame = false;
   let humanWhite = true;
   let botIndex = 4;
   let sideChoice = "w";
@@ -740,6 +741,7 @@
     humanWhite = mode === "local" || sideChoice === "w" ? true : sideChoice === "b" ? false : Math.random() < 0.5;
     flip = !humanWhite;
     game = E.startPosition(mode === "local" ? undefined : V.startFenEq(C.BOTS[botIndex].swap, Save.pieceEq(), humanWhite));
+    varGame = !!game.hasVar;
     gen++;
     reqId++;
     SF.cancel();
@@ -974,8 +976,9 @@
 
   function syncReviewBtn() {
     const b = document.getElementById("reviewBtn");
-    b.disabled = !(gameOver && plies.length > 0 && !game.hasVar);
-    b.title = game.hasVar ? "Review works on classic games" : "";
+    const isVar = varGame || game.hasVar;
+    b.disabled = !(gameOver && plies.length > 0 && !isVar);
+    b.title = isVar ? "Review works on classic games" : "";
   }
   function resetReview() {
     reviewRun++;
@@ -985,7 +988,7 @@
     box.innerHTML = "";
   }
   async function startReview() {
-    if (!plies.length) return;
+    if (!plies.length || varGame || game.hasVar) return;
     const run = ++reviewRun;
     const box = document.getElementById("reviewBox");
     box.classList.remove("hide");

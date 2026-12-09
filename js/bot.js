@@ -7,7 +7,58 @@
   const VALUE = [0, 100, 320, 330, 500, 900];
   const PHASE = [0, 0, 1, 1, 2, 4];
   const VAR = root.ICVariants || { list: [], byId: {} };
-  VAR.list.forEach(v => { VALUE[v.id] = v.value; PHASE[v.id] = PHASE[v.baseT]; });
+  const VPST = {};
+  const ANCHOR = [[0, 0], [2, 100], [5.25, 320], [8.75, 340], [14, 500], [22.75, 900], [40, 1500]];
+  function fenOf(cells) {
+    const rows = [];
+    for (let r = 7; r >= 0; r--) {
+      let row = "", gap = 0;
+      for (let f = 0; f < 8; f++) {
+        const c = cells[r * 8 + f];
+        if (!c) { gap++; continue; }
+        if (gap) { row += gap; gap = 0; }
+        row += c;
+      }
+      rows.push(row + (gap ? gap : ""));
+    }
+    return rows.join("/") + " w - - 0 1";
+  }
+  function reach(v, s, full) {
+    const cells = new Array(64).fill("");
+    const wk = s === 0 ? 7 : 0, bk = s === 63 ? 56 : 63;
+    if (full) for (let i = 0; i < 64; i++) cells[i] = "p";
+    cells[wk] = "K"; cells[bk] = "k"; cells[s] = v.fen.toUpperCase();
+    const g = new E.State().loadFen(fenOf(cells));
+    const out = new Set();
+    for (const m of E.generatePseudo(g)) if (m.from === s && m.to !== wk && m.to !== bk) out.add(m.to);
+    return out;
+  }
+  function profile(v) {
+    const mob = new Array(64);
+    let sum = 0;
+    for (let s = 0; s < 64; s++) {
+      const u = reach(v, s, false);
+      reach(v, s, true).forEach(x => u.add(x));
+      mob[s] = u.size; sum += u.size;
+    }
+    const avg = sum / 64;
+    let value;
+    if (v.pawn) value = Math.round(70 + 12 * avg);
+    else {
+      let k = 0;
+      while (k < ANCHOR.length - 2 && avg > ANCHOR[k + 1][0]) k++;
+      const a = ANCHOR[k], b = ANCHOR[k + 1];
+      value = Math.round(a[1] + (b[1] - a[1]) * Math.min(1, (avg - a[0]) / (b[0] - a[0])));
+    }
+    const pst = mob.map(m => Math.max(-45, Math.min(45, Math.round(6 * (m - avg)))));
+    return { value, avg, pst };
+  }
+  VAR.list.forEach(v => {
+    const pf = profile(v);
+    VALUE[v.id] = pf.value; PHASE[v.id] = PHASE[v.baseT];
+    VPST[v.id] = v.pawn ? null : pf.pst;
+    v.autoValue = pf.value; v.autoMobility = Math.round(pf.avg * 10) / 10;
+  });
   function bt(type) { return type > 6 ? VAR.byId[type].baseT : type; }
 
   const PawnMg = [0,0,0,0,0,0,0,0, 5,10,10,-20,-20,10,10,5, 5,-5,-10,0,0,-10,-5,5,
@@ -35,6 +86,7 @@
     -30,-20,-10,0,0,-10,-20,-30, -50,-40,-30,-20,-20,-30,-40,-50];
 
   function pstMg(type, idx) {
+    if (type > 6 && VPST[type]) return VPST[type][idx];
     switch (bt(type)) {
       case 1: return PawnMg[idx]; case 2: return KnightMg[idx]; case 3: return BishopMg[idx];
       case 4: return RookMg[idx]; case 5: return QueenMg[idx]; case 6: return KingMg[idx]; default: return 0;

@@ -47,20 +47,22 @@
       return ctx;
     }
     const FILE_NAMES = ["move-self", "move-opponent", "capture", "castle", "move-check", "promote", "game-start", "game-draw", "game-end", "illegal", "click", "notify", "correct", "incorrect", "achievement", "lesson_pass"];
-    function loadFiles() {
-      const probe = new Audio();
-      probe.preload = "auto";
-      probe.addEventListener("canplaythrough", () => {
-        files["move-self"] = probe;
-        FILE_NAMES.slice(1).forEach(n => {
-          const a = new Audio();
-          a.preload = "auto";
-          a.addEventListener("canplaythrough", () => { files[n] = a; }, { once: true });
-          a.src = "sounds/" + n + ".mp3";
-        });
-      }, { once: true });
-      probe.src = "sounds/move-self.mp3";
+    const CDN = "https://images.chesscomfiles.com/chess-themes/sounds/_MP3_/default/";
+    const REMOTE = { "move-self": 1, "move-opponent": 1, "capture": 1, "castle": 1, "move-check": 1, "promote": 1, "game-start": 1, "game-end": 1, "game-draw": 1, "illegal": 1, "notify": 1 };
+    const LOCAL_OK = location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    function loadOne(n) {
+      const a = new Audio();
+      a.preload = "auto";
+      let stage = LOCAL_OK ? 0 : 1;
+      const src = () => stage === 0 ? "sounds/" + n + ".mp3" : CDN + n + ".mp3";
+      a.addEventListener("canplaythrough", () => { files[n] = a; }, { once: true });
+      a.addEventListener("error", () => {
+        if (stage === 0 && REMOTE[n]) { stage = 1; a.src = src(); }
+      });
+      if (stage === 1 && !REMOTE[n]) return;
+      a.src = src();
     }
+    function loadFiles() { FILE_NAMES.forEach(loadOne); }
     function playFile(name, vol) {
       get();
       const t = files[name];
@@ -277,7 +279,7 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=19");
+      worker = new Worker("js/worker.js?v=20");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId); };
     } catch (err) { worker = null; }

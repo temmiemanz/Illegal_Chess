@@ -1345,6 +1345,7 @@
   }
   function openBox(id) {
     const box = Save.boxes.find(x => x.id === id);
+    if (Save.boxLeft(id) === 0) { Sound.incorrect(); Fx.toast("You already own everything in this box"); return; }
     if (Save.data().coins < box.price) { Sound.incorrect(); Fx.toast("You need " + box.price + " coins"); return; }
     const res = Save.openBox(id);
     overlay.innerHTML = "<div class='modal boxm'><div class='boxart big shaking'><i></i></div><h3>Opening</h3><p>&nbsp;</p></div>";
@@ -1418,6 +1419,8 @@
   coinNum.dataset.v = lastCoins;
   applyTheme();
   Save.onChange(() => {
+    if (curScreen === "shop") renderShop(true);
+    if (curScreen === "inventory") renderInventory(true);
     applyTheme();
     const c = Save.data().coins;
     if (c === lastCoins) return;

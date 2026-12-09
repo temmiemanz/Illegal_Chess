@@ -215,6 +215,20 @@
       persist();
       return res;
     },
+    boxLeft(boxId) {
+      const box = BOXES.find(x => x.id === boxId);
+      let n = 0;
+      box.kinds.forEach(k => (k === "theme" ? THEMES : TITLES).forEach(t => { if (!has(k, t.id)) n++; }));
+      return n;
+    },
+    devCoins(n) { d.coins = Math.max(0, Math.floor(n) || 0); persist(); },
+    devRemove(kind, id) {
+      const i = d.owned[kind].indexOf(id);
+      if (i < 0 || (kind === "theme" && id === "green")) return;
+      d.owned[kind].splice(i, 1);
+      if (d.eq[kind] === id) d.eq[kind] = kind === "theme" ? "green" : "";
+      persist();
+    },
     equip(kind, id) {
       if (kind === "title" && id === "") d.eq.title = "";
       else if (has(kind, id)) d.eq[kind] = id;

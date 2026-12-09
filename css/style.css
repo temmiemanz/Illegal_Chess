@@ -662,3 +662,13 @@ select {
   .ladhead .sbar { flex-basis: 100%; max-width: none; }
 }
 .ladhead .sbar { background: var(--panel2); }
+#devPanel { position: fixed; right: 20px; bottom: 20px; width: 300px; max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; z-index: 999; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+#devPanel[hidden] { display: none; }
+#devPanel h3 { font-size: 18px; margin-bottom: 12px; }
+#devPanel label { display: block; color: var(--lime); font-size: 13px; font-weight: 700; margin: 12px 0 6px; }
+#devPanel .dvc { display: flex; gap: 8px; }
+#devPanel input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); color: var(--ink); border-radius: 8px; padding: 9px 10px; font-size: 16px; }
+#devPanel button { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); border-radius: 8px; padding: 8px 12px; font-size: 14px; font-weight: 600; cursor: pointer; }
+#devPanel button:hover { border-color: var(--green); }
+#devPanel .dvr { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+#devPanel .dvn { color: var(--sub); font-size: 13px; margin: 10px 0 0; }

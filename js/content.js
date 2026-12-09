@@ -4,11 +4,11 @@
     b2: "slant", g2: "slant", a2: "slant", h2: "slant", c2: "slant", f2: "slant", d2: "slant", e2: "slant",
     b1: "vaulter", g1: "vaulter", c1: "monk", f1: "monk", a1: "charger", h1: "charger", d1: "duchess"
   };
-  const pick = list => list.reduce((o, k) => { o[k] = ALL[k]; return o; }, {});
+  const pick = (list, extra) => Object.assign(list.reduce((o, k) => { o[k] = ALL[k]; return o; }, {}), extra || {});
   const BOTS = [
     { name: "Pip", rating: 250, engine: "sf", level: 1, pay: 50, art: "wp", color: "#7fcf6a", blurb: "Plain chess. No tricks.", swap: {} },
-    { name: "Scout", rating: 450, engine: "js", level: 1, pay: 90, art: "wn", color: "#8fd35f", blurb: "Two Slant pawns.", swap: pick(["b2", "g2"]) },
-    { name: "Dusty", rating: 650, engine: "js", level: 2, pay: 140, art: "wb", color: "#5ec8d8", blurb: "Four Slant pawns on the edges.", swap: pick(["a2", "b2", "g2", "h2"]) },
+    { name: "Scout", rating: 450, engine: "js", level: 1, pay: 90, art: "wn", color: "#8fd35f", blurb: "Two Slant pawns and two Elephants.", swap: pick(["b2", "g2"], { c1: "elephant", f1: "elephant" }) },
+    { name: "Dusty", rating: 650, engine: "js", level: 2, pay: 140, art: "wb", color: "#5ec8d8", blurb: "Four Slant pawns, Camels and Dabbabas.", swap: pick(["a2", "b2", "g2", "h2"], { b1: "camel", g1: "camel", a1: "dabbaba", h1: "dabbaba" }) },
     { name: "Marlowe", rating: 850, engine: "js", level: 3, pay: 200, art: "wr", color: "#5ec8d8", blurb: "Vaulters jump over everything.", swap: pick(["b1", "g1", "c2", "f2"]) },
     { name: "Nova", rating: 1050, engine: "js", level: 3, pay: 280, art: "wq", color: "#7aa2f7", blurb: "Monks slide, Slants sneak.", swap: pick(["c1", "f1", "b2", "g2"]) },
     { name: "Viktor", rating: 1250, engine: "js", level: 4, pay: 380, art: "bn", color: "#7aa2f7", blurb: "Chargers rush down the board.", swap: pick(["a1", "h1", "b1", "g1"]) },

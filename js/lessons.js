@@ -57,6 +57,27 @@
       ]
     },
     {
+      name: "Camel", piece: "camel", art: "wn", badge: "L", steps: [
+        { text: "The Camel jumps in a longer L: three squares one way and one the other. Move it.", fen: "7k/8/8/8/3L4/8/8/K7 w - - 0 1", accept: vp("camel") },
+        { text: "Like a knight, it leaps over anything in the way. Jump out of the pawns.", fen: "7k/8/8/3ppp2/3pLp2/3ppp2/8/K7 w - - 0 1", accept: vp("camel") },
+        { text: "It captures where it lands. Take the black pawn with the long jump.", fen: "7k/8/8/8/4p3/8/8/K2L4 w - - 0 1", accept: to(4, 3) }
+      ]
+    },
+    {
+      name: "Elephant", piece: "elephant", art: "wb", badge: "E", steps: [
+        { text: "The Elephant jumps exactly two squares diagonally. Move it.", fen: "7k/8/8/8/3E4/8/8/K7 w - - 0 1", accept: vp("elephant") },
+        { text: "Nothing can block it. Hop over the pawns around it.", fen: "7k/8/8/3ppp2/3pEp2/3ppp2/8/K7 w - - 0 1", accept: vp("elephant") },
+        { text: "It captures where it lands. Take the black pawn two squares away.", fen: "7k/8/8/5p2/8/3E4/8/K7 w - - 0 1", accept: to(5, 4) }
+      ]
+    },
+    {
+      name: "Dabbaba", piece: "dabbaba", art: "wr", badge: "A", steps: [
+        { text: "The Dabbaba jumps exactly two squares up, down, left or right. Move it.", fen: "7k/8/8/8/3A4/8/8/K7 w - - 0 1", accept: vp("dabbaba") },
+        { text: "It hops over anything in between. Jump over the pawn in front of it.", fen: "7k/8/8/8/8/3p4/3A4/K7 w - - 0 1", accept: to(3, 3) },
+        { text: "It captures where it lands. Take the black pawn two squares away.", fen: "7k/8/8/3p4/8/3A4/8/K7 w - - 0 1", accept: to(3, 4) }
+      ]
+    },
+    {
       name: "Vaulter", piece: "vaulter", art: "wn", badge: "V", steps: [
         { text: "The Vaulter jumps exactly two squares in any of the eight directions. Move it.", fen: "7k/8/8/8/3V4/8/8/K7 w - - 0 1", accept: vp("vaulter") },
         { text: "It leaps over anything in the way. Jump out of the pawns.", fen: "7k/8/8/2ppp3/2pVp3/2ppp3/8/K7 w - - 0 1", accept: vp("vaulter") },

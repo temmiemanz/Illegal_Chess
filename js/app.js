@@ -279,7 +279,7 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=20");
+      worker = new Worker("js/worker.js?v=22");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId); };
     } catch (err) { worker = null; }
@@ -937,7 +937,7 @@
     function init() {
       if (w || inline) return Promise.resolve();
       try {
-        w = new Worker("js/worker.js?v=21");
+        w = new Worker("js/worker.js?v=22");
         w.onmessage = e => { const j = jobs[e.data.id]; if (j) { delete jobs[e.data.id]; j(e.data.analysis); } };
         w.onerror = () => { w = null; inline = true; Object.keys(jobs).forEach(k => { const j = jobs[k]; delete jobs[k]; j(undefined); }); };
       } catch (e) { w = null; inline = true; }
@@ -1427,7 +1427,7 @@
     const coins = Save.data().coins;
     host.innerHTML = Save.boxes.map(bx => {
       const found = V.list.filter(v => Save.has("piece", v.key)).length;
-      const inside = V.list.slice().sort((a, b) => RORD[a.rarity] - RORD[b.rarity]).map(v => "<span class='inx" + (Save.has("piece", v.key) ? " got" : "") + "' title='" + v.name + " (" + v.rarity + ")'>" + pieceIcon(v) + "</span>").join("");
+      const inside = V.list.slice().sort((a, b) => RORD[a.rarity] - RORD[b.rarity]).map(v => "<span class='inx" + (Save.has("piece", v.key) ? " got" : "") + "' title='" + v.name + " (" + V.rarityName(v.rarity) + ")'>" + pieceIcon(v) + "</span>").join("");
       const left = Save.boxLeft(bx.id);
       return "<div class='boxhero stagger'><div class='boxart'>" + crateSvg() + "</div><div class='boxmid'><h3>" + bx.name + "</h3><p>" + bx.blurb + "</p>" +
         "<div class='inrow'>" + inside + "<span class='incount'>" + found + " of " + V.list.length + " found</span></div></div>" +
@@ -1435,7 +1435,7 @@
     }).join("") +
       "<h3 class='sub2'>Board themes</h3><div class='shopgrid stagger'>" + Save.themes.filter(t => t.price > 0).map((t, i) => shopCard("theme", t, i)).join("") + "</div>";
   }
-  function rar(r) { return r.rarity ? r.rarity[0].toUpperCase() + r.rarity.slice(1) + ". " : ""; }
+  function rar(r) { return r.rarity ? V.rarityName(r.rarity) + ". " : ""; }
   function itemInfo(r) {
     if (r.kind === "theme") { const t = themeById(r.id); return { html: prevHtml(t, true), name: t.name + " board", rarity: r.rarity, sub: "New board unlocked. Equip it in Inventory." }; }
     if (r.kind === "piece") { const v = V.byKey[r.id]; return { html: "<span class='pbig'>" + pieceIcon(v) + "</span>", art: ART[v.art ? "w" + v.art : GLYPH[v.baseT]] || "", name: v.name, rarity: r.rarity, flavor: v.flavor, sub: v.desc }; }
@@ -1476,7 +1476,7 @@
     const on = eqKey === it.key;
     return "<button class='shc" + (on ? " on" : "") + (own ? "" : " lock") + "'" + (own ? "" : " disabled") + " data-pc='" + it.slot + ":" + it.key + "'>" + (fresh ? "<i class='shstar'>*</i>" : "") + shDisc(it) +
       "<span class='shn'>" + it.name + "</span><span class='shr'>" + it.rep + "</span>" +
-      "<span class='shq' style='color:" + (RCOL[it.rar] || "#b1b1b1") + "'>" + (it.rar === "standard" ? "Standard" : it.rar[0].toUpperCase() + it.rar.slice(1)) + "</span>" +
+      "<span class='shq' style='color:" + (RCOL[it.rar] || "#b1b1b1") + "'>" + (it.rar === "standard" ? "Standard" : V.rarityName(it.rar)) + "</span>" +
       "<span class='sht'>" + (on ? "Equipped" : own ? "Tap to equip" : "Not found yet") + "</span></button>";
   }
   function shBoard(d) {
@@ -1495,7 +1495,7 @@
     const on = eqKey === it.key;
     return "<button class='shc2" + (on ? " on" : "") + (own ? "" : " lock") + "'" + (own ? "" : " disabled") + " data-pc='" + it.slot + ":" + it.key + "'>" + (fresh ? "<i class='shstar'>*</i>" : "") + shDisc(it) +
       "<span class='shct'><span class='shn'>" + it.name + "</span><span class='shr'>" + it.rep + "</span><span class='shq' style='color:" + (RCOL[it.rar] || "#b1b1b1") + "'>" +
-      (it.rar === "standard" ? "Standard" : it.rar[0].toUpperCase() + it.rar.slice(1)) + " <i>&middot; " + (on ? "Equipped" : own ? "Tap to equip" : "Not found yet") + "</i></span></span></button>";
+      (it.rar === "standard" ? "Standard" : V.rarityName(it.rar)) + " <i>&middot; " + (on ? "Equipped" : own ? "Tap to equip" : "Not found yet") + "</i></span></span></button>";
   }
   function renderInventory(quiet) {
     const host = document.getElementById("invBody");

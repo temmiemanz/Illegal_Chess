@@ -9,6 +9,24 @@
       move: [[-1, 1], [1, 1]], capt: [[0, 1]]
     },
     {
+      rarity: "common", key: "camel", id: 12, name: "Camel", fen: "l", san: "L", base: "n", value: 280, color: "#b1b1b1",
+      flavor: "A knight with a longer stride.",
+      desc: "Jumps in a longer L: three squares one way and one the other. Leaps over anything in the way.",
+      leap: [[1, 3], [3, 1], [-1, 3], [-3, 1], [1, -3], [3, -1], [-1, -3], [-3, -1]]
+    },
+    {
+      rarity: "common", key: "elephant", id: 13, name: "Elephant", fen: "e", san: "E", base: "b", value: 150, color: "#b1b1b1",
+      flavor: "Slow, heavy, and nothing blocks it.",
+      desc: "Jumps exactly two squares diagonally. Leaps over anything in the way.",
+      leap: [[2, 2], [2, -2], [-2, 2], [-2, -2]]
+    },
+    {
+      rarity: "common", key: "dabbaba", id: 14, name: "Dabbaba", fen: "a", san: "A", base: "r", value: 170, color: "#b1b1b1",
+      flavor: "A siege engine that hops the walls.",
+      desc: "Jumps exactly two squares up, down, left or right. Leaps over anything in the way.",
+      leap: [[2, 0], [-2, 0], [0, 2], [0, -2]]
+    },
+    {
       rarity: "uncommon", key: "vaulter", id: 8, name: "Vaulter", fen: "v", san: "V", base: "n", value: 300, color: "#60aa3a",
       desc: "Jumps exactly two squares in any of the eight directions.",
       leap: [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [2, -2], [-2, 2], [-2, -2]]
@@ -67,5 +85,6 @@
     return rows.map(r => r.join("").replace(/\.+/g, m => m.length)).join("/") + " w KQkq - 0 1";
   }
 
-  root.ICVariants = { list: LIST, byId: BY_ID, byKey: BY_KEY, byFen: BY_FEN, startFen, startFenEq };
+  const RN = r => (r === "common" ? "Basic" : r ? r[0].toUpperCase() + r.slice(1) : "");
+  root.ICVariants = { rarityName: RN, list: LIST, byId: BY_ID, byKey: BY_KEY, byFen: BY_FEN, startFen, startFenEq };
 })(typeof window !== "undefined" ? window : globalThis);

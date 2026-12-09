@@ -19,8 +19,8 @@
   ];
   const BOXES = [
     {
-      id: "basic", name: "Basic Box", price: 400, kinds: ["theme", "title"],
-      blurb: "A random board or title you do not own yet.",
+      id: "basic", name: "Basic Box", price: 400, kinds: ["piece"],
+      blurb: "A random special piece you do not own yet.",
       weights: { common: 60, rare: 30, epic: 10 }
     }
   ];

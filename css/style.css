@@ -672,3 +672,12 @@ select {
 #devPanel button:hover { border-color: var(--green); }
 #devPanel .dvr { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
 #devPanel .dvn { color: var(--sub); font-size: 13px; margin: 10px 0 0; }
+.pbig { display: grid; place-items: center; height: 74px; }
+.pbig .pi { width: 64px; height: 64px; box-shadow: 0 0 0 3px var(--vc, var(--green)); }
+.pbig .pi img { width: 46px; height: 46px; }
+.pbig .pi i { width: 24px; height: 24px; right: -6px; top: -6px; font: 800 13px/24px sans-serif; }
+.item.pcs .pd { color: var(--sub); font-size: 13px; line-height: 1.4; }
+.rar { font-size: 12px; font-weight: 700; text-transform: capitalize; padding: 3px 10px; border-radius: 99px; background: var(--panel2); color: var(--sub); }
+.rar.rare { color: var(--mint); }
+.rar.epic { color: #e58a9b; }
+.sub2 .cnt { color: var(--sub); font-size: 14px; font-weight: 500; margin-left: 8px; }

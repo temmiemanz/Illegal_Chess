@@ -7,6 +7,7 @@
   function items() {
     var out = [];
     S.themes.forEach(function (t) { if (S.has("theme", t.id) && t.id !== "green") out.push(["theme", t.id, t.name + " board"]); });
+    window.ICVariants.list.forEach(function (v) { if (S.has("piece", v.key)) out.push(["piece", v.key, v.name + " piece"]); });
     S.titles.forEach(function (t) { if (S.has("title", t.id)) out.push(["title", t.id, t.name + " title"]); });
     return out;
   }

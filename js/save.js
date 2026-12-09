@@ -67,7 +67,7 @@
       w: { wk: weekKey(), p: {}, c: {} },
       streak: { last: "", n: 0 },
       ach: {},
-      owned: { theme: ["green"], title: [] },
+      owned: { theme: ["green"], title: [], piece: [] },
       eq: { theme: "green", title: "" }
     };
   }
@@ -128,7 +128,9 @@
     return defs.map(q => ({ id: q.id, text: q.text, goal: q.goal, reward: q.reward, p: g.p[q.id] || 0, claimed: !!g.c[q.id] }));
   }
   function has(kind, id) { return d.owned[kind].indexOf(id) >= 0; }
-  function find(kind, id) { return (kind === "theme" ? THEMES : TITLES).find(x => x.id === id); }
+  function kindList(k) { return k === "theme" ? THEMES : k === "title" ? TITLES : root.ICVariants.list.map(v => ({ id: v.key, price: 0, rarity: v.rarity })); }
+  function find(kind, id) { return kindList(kind).find(x => x.id === id); }
+  function rarityOf(k, t) { return t.rarity || RARITY[k](t.price); }
   load();
   root.ICSave = {
     data: () => d,
@@ -199,8 +201,8 @@
       const box = BOXES.find(x => x.id === boxId);
       if (!box || d.coins < box.price) return null;
       const pool = [];
-      box.kinds.forEach(k => (k === "theme" ? THEMES : TITLES).forEach(t => {
-        if (!has(k, t.id)) pool.push({ kind: k, id: t.id, w: box.weights[RARITY[k](t.price)] || 1, rarity: RARITY[k](t.price) });
+      box.kinds.forEach(k => kindList(k).forEach(t => {
+        if (!has(k, t.id)) pool.push({ kind: k, id: t.id, w: box.weights[rarityOf(k, t)] || 1, rarity: rarityOf(k, t) });
       }));
       d.coins -= box.price;
       let res;
@@ -218,7 +220,7 @@
     boxLeft(boxId) {
       const box = BOXES.find(x => x.id === boxId);
       let n = 0;
-      box.kinds.forEach(k => (k === "theme" ? THEMES : TITLES).forEach(t => { if (!has(k, t.id)) n++; }));
+      box.kinds.forEach(k => kindList(k).forEach(t => { if (!has(k, t.id)) n++; }));
       return n;
     },
     devCoins(n) { d.coins = Math.max(0, Math.floor(n) || 0); persist(); },

@@ -1340,6 +1340,7 @@
   function rar(r) { return r.rarity ? r.rarity[0].toUpperCase() + r.rarity.slice(1) + ". " : ""; }
   function itemInfo(r) {
     if (r.kind === "theme") { const t = themeById(r.id); return { html: prevHtml(t, true), name: t.name + " board", sub: rar(r) + "New board unlocked. Equip it in Inventory." }; }
+    if (r.kind === "piece") { const v = V.byKey[r.id]; return { html: "<span class='pbig'>" + pieceIcon(v) + "</span>", name: v.name, sub: rar(r) + v.desc }; }
     if (r.kind === "title") { const t = titleById(r.id); return { html: "<span class='chip big'>" + t.name + "</span>", name: t.name, sub: rar(r) + "New title unlocked. Equip it in Inventory." }; }
     return { html: "<span class='coin big'></span>", name: "+" + r.id + " coins", sub: "You own everything, so here is a refund." };
   }
@@ -1367,7 +1368,6 @@
     const th = Save.themes.filter(t => Save.has("theme", t.id));
     const ti = Save.titles.filter(t => Save.has("title", t.id));
     const cur = themeById(d.eq.theme), ct = titleById(d.eq.title);
-    const locked = ["Glider", "Squire", "Monk", "Jouster", "Infiltrator"];
     host.innerHTML =
       "<div class='strip3 stagger'><div class='eqbox'>" + prevHtml(cur, true) + "<div><span>Board</span><b>" + cur.name + "</b></div></div>" +
       "<div class='eqbox'><span class='chip'>" + (ct ? ct.name : "No title") + "</span><div><span>Title</span><b>" + (ct ? "Equipped" : "None equipped") + "</b></div></div></div>" +
@@ -1376,8 +1376,10 @@
       "<h3 class='sub2'>Titles</h3><div class='shopgrid stagger'>" + (ti.length ? ti.map((t, i) =>
         "<div class='item" + (t.id === d.eq.title ? " owned" : "") + "' style='--i:" + i + "'><span class='chip'>" + t.name + "</span><button class='btn" + (t.id === d.eq.title ? " ghost" : "") + "' data-eq='title:" + (t.id === d.eq.title ? "" : t.id) + "'>" + (t.id === d.eq.title ? "Unequip" : "Equip") + "</button></div>").join("") :
         "<div class='item empty'><span class='chip'>No titles yet</span><button class='btn' data-go='shop'>Visit the Shop</button></div>") + "</div>" +
-      "<h3 class='sub2'>Variant pieces</h3><div class='shopgrid stagger'>" + locked.map((n, i) =>
-        "<div class='item lock' style='--i:" + i + "'><span class='qm'>?</span><b>" + n + "</b><span class='lk'>Coming soon</span></div>").join("") + "</div>";
+      "<h3 class='sub2'>Special pieces <span class='cnt'>" + V.list.filter(v => Save.has("piece", v.key)).length + " of " + V.list.length + "</span></h3><div class='shopgrid stagger'>" + V.list.map((v, i) =>
+        Save.has("piece", v.key)
+          ? "<div class='item pcs' style='--i:" + i + ";--vc:" + v.color + "'><span class='pbig'>" + pieceIcon(v) + "</span><b>" + v.name + "</b><span class='rar " + v.rarity + "'>" + v.rarity + "</span><span class='pd'>" + v.desc + "</span></div>"
+          : "<div class='item lock' style='--i:" + i + "'><span class='qm'>?</span><b>Not found yet</b><span class='lk'>Open a Basic Box</span></div>").join("") + "</div>";
   }
 
   function renderOnline() {

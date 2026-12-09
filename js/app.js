@@ -1453,31 +1453,50 @@
     for (let f = 0; f < 8; f++) h += sq(back[f], f, 1);
     return h + "</div>";
   }
+  let invTab = "pieces", invSel = "p";
+  function shRow(it, eqKey, own, fresh) {
+    const on = eqKey === it.key;
+    return "<button class='shc2" + (on ? " on" : "") + (own ? "" : " lock") + "'" + (own ? "" : " disabled") + " data-pc='" + it.slot + ":" + it.key + "'>" + (fresh ? "<i class='shstar'>*</i>" : "") + shDisc(it) +
+      "<span class='shct'><span class='shn'>" + it.name + "</span><span class='shr'>" + it.rep + "</span><span class='shq' style='color:" + (RCOL[it.rar] || "#b1b1b1") + "'>" +
+      (it.rar === "standard" ? "Standard" : it.rar[0].toUpperCase() + it.rar.slice(1)) + " <i>&middot; " + (on ? "Equipped" : own ? "Tap to equip" : "Not found yet") + "</i></span></span></button>";
+  }
   function renderInventory(quiet) {
     const host = document.getElementById("invBody");
     const d = Save.data();
     host.className = quiet === true ? "quiet" : "";
-    const th = Save.themes.filter(t => Save.has("theme", t.id));
-    const ti = Save.titles.filter(t => Save.has("title", t.id));
-    const cur = themeById(d.eq.theme), ct = titleById(d.eq.title);
-    const fr = Save.fresh("inv"), pc = d.eq.pcs || {};
-    const shelf = SLOTS.map(r => {
-      const vs = V.list.filter(v => v.base === r[0]);
-      const items = [shItem(r[0], null)].concat(vs.map(v => shItem(r[0], v)));
+    const pc = d.eq.pcs || {}, fr = Save.fresh("inv");
+    if (quiet !== true) {
+      invTab = "pieces";
+      const fs = SLOTS.find(r => V.list.some(v => v.base === r[0] && fr.indexOf(v.key) >= 0));
+      invSel = fs ? fs[0] : "p";
+    }
+    const tabs = [["pieces", "Pieces"], ["boards", "Boards"], ["titles", "Titles"]].map(t =>
+      "<button class='invt" + (invTab === t[0] ? " on" : "") + "' data-tab='" + t[0] + "'>" + t[1] + "</button>").join("");
+    let body = "";
+    if (invTab === "pieces") {
+      const slots = SLOTS.map(r => {
+        const key = r[0] === "k" ? "" : pc[r[0]] || "", it = shItem(r[0], key ? V.byKey[key] : null);
+        const nw = V.list.some(v => v.base === r[0] && fr.indexOf(v.key) >= 0);
+        return "<button class='invs" + (invSel === r[0] ? " on" : "") + "' data-slot='" + r[0] + "'>" + (nw ? "<i class='shstar'>*</i>" : "") + shDisc(it) + "<b>" + r[1] + "</b><span>" + it.name + "</span></button>";
+      }).join("");
+      const r = SLOTS.find(x => x[0] === invSel);
+      const vs = V.list.filter(v => v.base === invSel);
+      const items = [shItem(invSel, null)].concat(vs.map(v => shItem(invSel, v)));
       const found = 1 + vs.filter(v => Save.has("piece", v.key)).length;
-      const eqKey = r[0] === "k" ? "" : pc[r[0]] || "";
-      return "<h3 class='sub2'>" + r[2] + " <span class='cnt'>" + found + " of " + items.length + " found</span></h3><div class='shg'>" +
-        items.map(it => shCard(it, eqKey, !it.key || Save.has("piece", it.key), fr.indexOf(it.key) >= 0)).join("") + "</div>";
-    }).join("");
-    host.innerHTML =
-      "<div class='strip3 stagger'><div class='eqbox'>" + prevHtml(cur, true) + "<div><span>Board</span><b>" + cur.name + "</b></div></div>" +
-      "<div class='eqbox'><span class='chip'>" + (ct ? ct.name : "No title") + "</span><div><span>Title</span><b>" + (ct ? "Equipped" : "None equipped") + "</b></div></div></div>" +
-      "<h3 class='sub2'>Your side</h3>" + shBoard(d) + "<p class='shhint'>This is how your pieces start every game.</p>" + shelf +
-      "<h3 class='sub2'>Board themes</h3><div class='shopgrid stagger'>" + th.map((t, i) =>
-        "<div class='item" + (t.id === cur.id ? " owned" : "") + "' style='--i:" + i + "'>" + prevHtml(t) + "<b>" + t.name + "</b><button class='btn" + (t.id === cur.id ? " ghost" : "") + "' data-eq='theme:" + t.id + "'" + (t.id === cur.id ? " disabled" : "") + ">" + (t.id === cur.id ? "Equipped" : "Equip") + "</button></div>").join("") + "</div>" +
-      "<h3 class='sub2'>Titles</h3><div class='shopgrid stagger'>" + (ti.length ? ti.map((t, i) =>
+      const eqKey = invSel === "k" ? "" : pc[invSel] || "";
+      body = shBoard(d) + "<div class='invslots'>" + slots + "</div><h3 class='sub2'>" + r[2] + " <span class='cnt'>" + found + " of " + items.length + " found</span></h3><div class='shg2'>" +
+        items.map(it => shRow(it, eqKey, !it.key || Save.has("piece", it.key), fr.indexOf(it.key) >= 0)).join("") + "</div>";
+    } else if (invTab === "boards") {
+      const th = Save.themes.filter(t => Save.has("theme", t.id)), cur = themeById(d.eq.theme);
+      body = "<div class='shopgrid stagger'>" + th.map((t, i) =>
+        "<div class='item" + (t.id === cur.id ? " owned" : "") + "' style='--i:" + i + "'>" + prevHtml(t) + "<b>" + t.name + "</b><button class='btn" + (t.id === cur.id ? " ghost" : "") + "' data-eq='theme:" + t.id + "'" + (t.id === cur.id ? " disabled" : "") + ">" + (t.id === cur.id ? "Equipped" : "Equip") + "</button></div>").join("") + "</div>";
+    } else {
+      const ti = Save.titles.filter(t => Save.has("title", t.id));
+      body = "<div class='shopgrid stagger'>" + (ti.length ? ti.map((t, i) =>
         "<div class='item" + (t.id === d.eq.title ? " owned" : "") + "' style='--i:" + i + "'><span class='chip'>" + t.name + "</span><button class='btn" + (t.id === d.eq.title ? " ghost" : "") + "' data-eq='title:" + (t.id === d.eq.title ? "" : t.id) + "'>" + (t.id === d.eq.title ? "Unequip" : "Equip") + "</button></div>").join("") :
         "<div class='item empty'><span class='chip'>No titles yet</span><span class='tnote'>Earn achievements to unlock titles.</span><button class='btn' data-go='quests'>See achievements</button></div>") + "</div>";
+    }
+    host.innerHTML = "<div class='invtabs'>" + tabs + "</div>" + body;
   }
 
   function renderOnline() {
@@ -1560,6 +1579,8 @@
     const b = e.target.closest("button");
     if (!b || b.disabled) return;
     if (b.dataset.go) { go(b.dataset.go); return; }
+    if (b.dataset.tab) { invTab = b.dataset.tab; renderInventory(true); return; }
+    if (b.dataset.slot) { invSel = b.dataset.slot; renderInventory(true); return; }
     if (b.dataset.pc) {
       const pp = b.dataset.pc.split(":");
       Save.equipPiece(pp[0], pp[1]);

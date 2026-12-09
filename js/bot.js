@@ -141,20 +141,36 @@
         default: return { depth: 14, ms: 1200, margin: 0 };
       }
     }
-    choose(g) {
-      const root = E.generateLegal(g);
-      if (root.length === 0) return null;
-      if (root.length === 1) return root[0];
+    choose(g, rootIn, extras) {
+      const root = rootIn || E.generateLegal(g);
+      extras = extras || [];
+      if (root.length === 0 && extras.length === 0) return null;
+      if (root.length === 1 && extras.length === 0) return root[0];
       const cfg = this.cfg();
       this.t0 = Date.now(); this.budget = cfg.ms; this.aborted = false; this.path = [posHash(g)];
       this.history.fill(0);
       let scored = root.map(m => [m, 0]);
-      scored = this.orderRoot(g, scored);
-      for (let depth = 1; depth <= cfg.depth; depth++) {
-        const res = this.searchRoot(g, scored, depth);
-        if (this.aborted) break;
-        scored = res;
-        if (Date.now() - this.t0 > this.budget) break;
+      let done = 0;
+      if (scored.length) {
+        scored = this.orderRoot(g, scored);
+        for (let depth = 1; depth <= cfg.depth; depth++) {
+          const res = this.searchRoot(g, scored, depth);
+          if (this.aborted) break;
+          scored = res;
+          done = depth;
+          if (Date.now() - this.t0 > this.budget) break;
+        }
+      }
+      if (extras.length) {
+        const dd = Math.max(1, Math.min(done || 1, 4));
+        this.aborted = false; this.t0 = Date.now(); this.budget = Math.max(200, cfg.ms);
+        for (const x of extras) {
+          this.path = [posHash(x.g)];
+          let sc = -this.negamax(x.g, dd - 1, -INF, INF, 1);
+          if (this.aborted) { this.aborted = false; this.t0 = Date.now(); sc = -this.quiescence(x.g, -INF, INF, 1); }
+          scored.push([x.a, sc + (x.bonus || 0) - 60]);
+        }
+        scored.sort((a, b) => b[1] - a[1]);
       }
       return this.skillPick(scored, cfg.margin);
     }

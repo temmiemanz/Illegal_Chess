@@ -50,7 +50,7 @@
     { id: "master", name: "Master slayer", desc: "Beat the 9th bot", ok: d => d.stats.best >= 8 },
     { id: "gm", name: "Giant killer", desc: "Beat the 10th bot", ok: d => d.stats.best >= BOTS.length - 1 },
     { id: "rich", name: "Coin collector", desc: "Earn 2500 coins in total", ok: d => d.earned >= 2500 },
-    { id: "shopper", name: "Shopper", desc: "Buy a board or open a box", ok: d => d.owned.theme.length > 1 || d.owned.piece.length > 0 },
+    { id: "shopper", name: "Shopper", desc: "Buy a board or open a box", ok: d => d.owned.theme.length > 1 || d.owned.pw.length > 0 },
     { id: "streak3", name: "On a roll", desc: "Reach a 3 day streak", ok: d => d.streak.n >= 3 }
   ];
   function dayKey(off) {
@@ -72,8 +72,8 @@
       w: { wk: weekKey(), p: {}, c: {} },
       streak: { last: "", n: 0 },
       ach: {},
-      owned: { theme: ["green"], title: [], piece: [] },
-      eq: { theme: "green", title: "", pcs: {} },
+      owned: { theme: ["green"], title: [], pw: [] },
+      eq: { theme: "green", title: "", pw: {} },
       fresh: { learn: [], inv: [] },
       elo: { r: 800, n: 0, peak: 800 }
     };
@@ -110,12 +110,16 @@
         d.w = Object.assign({}, f.w, r.w || {});
         d.streak = Object.assign({}, f.streak, r.streak || {});
         d.owned = Object.assign({}, f.owned, r.owned || {});
-        ["theme", "title", "piece"].forEach(k => { if (!Array.isArray(d.owned[k])) d.owned[k] = f.owned[k].slice(); });
+        ["theme", "title", "pw"].forEach(k => { if (!Array.isArray(d.owned[k])) d.owned[k] = f.owned[k].slice(); });
         d.eq = Object.assign({}, f.eq, r.eq || {});
-        if (!d.eq.pcs || typeof d.eq.pcs !== "object") d.eq.pcs = {};
-        const VK = root.ICVariants.byKey;
-        d.owned.piece = d.owned.piece.filter(k => VK[k]);
-        Object.keys(d.eq.pcs).forEach(sl => { if (!VK[d.eq.pcs[sl]]) delete d.eq.pcs[sl]; });
+        if (Array.isArray(r.owned && r.owned.piece) && r.owned.piece.length && !r.pwmig) d.coins += r.owned.piece.length * 400;
+        d.pwmig = true;
+        delete d.owned.piece;
+        delete d.eq.pcs;
+        const PB = root.ICPowers.BYID;
+        d.owned.pw = d.owned.pw.filter(k => PB[k]);
+        d.eq.pw = root.ICPowers.normLoad(d.eq.pw);
+        Object.keys(d.eq.pw).forEach(k => { d.eq.pw[k] = d.eq.pw[k].map(id => (id && d.owned.pw.indexOf(id) >= 0 ? id : null)); });
         d.elo = Object.assign({}, f.elo, r.elo || {});
         d.fresh = Object.assign({}, f.fresh, r.fresh || {});
         ["learn", "inv"].forEach(k => { if (!Array.isArray(d.fresh[k])) d.fresh[k] = []; });
@@ -148,7 +152,7 @@
     return defs.map(q => ({ id: q.id, text: q.text, goal: q.goal, reward: q.reward, p: g.p[q.id] || 0, claimed: !!g.c[q.id] }));
   }
   function has(kind, id) { return d.owned[kind].indexOf(id) >= 0; }
-  function kindList(k) { return k === "theme" ? THEMES : k === "title" ? TITLES : root.ICVariants.list.map(v => ({ id: v.key, price: 0, rarity: v.rarity })); }
+  function kindList(k) { return k === "theme" ? THEMES : k === "title" ? TITLES : root.ICPowers.LIST.map(p => ({ id: p.id, price: 0, rarity: p.rarity, cat: p.cat })); }
   function find(kind, id) { return kindList(kind).find(x => x.id === id); }
   function rarityOf(k, t) { return t.rarity || RARITY[k](t.price); }
   load();
@@ -220,48 +224,59 @@
     openBox(boxId) {
       const box = BOXES.find(x => x.id === boxId);
       if (!box || d.coins < box.price) return null;
-      const pool = [];
-      box.kinds.forEach(k => kindList(k).forEach(t => {
-        if (!has(k, t.id)) pool.push({ kind: k, id: t.id, w: box.weights[rarityOf(k, t)] || 1, rarity: rarityOf(k, t) });
-      }));
+      const pool = kindList("pw").filter(t => t.cat === box.cat && !has("pw", t.id));
       d.coins -= box.price;
       let res;
       if (!pool.length) { earn(box.price); res = { kind: "coins", id: String(box.price) }; }
       else {
-        let r = Math.random() * pool.reduce((n, p) => n + p.w, 0);
+        const per = {};
+        pool.forEach(t => { per[t.rarity] = (per[t.rarity] || 0) + 1; });
+        const wt = t => (box.weights[t.rarity] || 0) / per[t.rarity];
+        const total = pool.reduce((n, t) => n + wt(t), 0);
+        let r = Math.random() * total;
         let hit = pool[pool.length - 1];
-        for (const p of pool) { r -= p.w; if (r <= 0) { hit = p; break; } }
-        d.owned[hit.kind].push(hit.id);
-        if (hit.kind === "piece") { d.fresh.learn.push(hit.id); d.fresh.inv.push(hit.id); }
-        res = { kind: hit.kind, id: hit.id, rarity: hit.rarity };
+        for (const t of pool) { r -= wt(t); if (r <= 0) { hit = t; break; } }
+        d.owned.pw.push(hit.id);
+        d.fresh.inv.push(hit.id);
+        res = { kind: "pw", id: hit.id, rarity: hit.rarity };
       }
       persist();
       return res;
     },
     boxLeft(boxId) {
       const box = BOXES.find(x => x.id === boxId);
-      let n = 0;
-      box.kinds.forEach(k => kindList(k).forEach(t => { if (!has(k, t.id)) n++; }));
-      return n;
+      return kindList("pw").filter(t => t.cat === box.cat && !has("pw", t.id)).length;
     },
     devCoins(n) { d.coins = Math.max(0, Math.floor(n) || 0); persist(); },
+    devGiveAll() {
+      root.ICPowers.LIST.forEach(p => { if (d.owned.pw.indexOf(p.id) < 0) d.owned.pw.push(p.id); });
+      persist();
+    },
     devRemove(kind, id) {
       const i = d.owned[kind].indexOf(id);
       if (i < 0 || (kind === "theme" && id === "green")) return;
       d.owned[kind].splice(i, 1);
-      if (kind === "piece") { for (const sl in d.eq.pcs) if (d.eq.pcs[sl] === id) delete d.eq.pcs[sl]; d.fresh.learn = d.fresh.learn.filter(x => x !== id); d.fresh.inv = d.fresh.inv.filter(x => x !== id); }
+      if (kind === "pw") {
+        for (const k in d.eq.pw) d.eq.pw[k] = d.eq.pw[k].map(x => (x === id ? null : x));
+        d.fresh.inv = d.fresh.inv.filter(x => x !== id);
+      }
       if (d.eq[kind] === id) d.eq[kind] = kind === "theme" ? "green" : "";
       persist();
     },
-    equipPiece(slot, key) {
-      if (key && !has("piece", key)) return;
-      const v = key ? root.ICVariants.byKey[key] : null;
-      if (key && (!v || v.base !== slot)) return;
-      if (key) d.eq.pcs[slot] = key; else delete d.eq.pcs[slot];
-      d.fresh.inv = d.fresh.inv.filter(x => x !== key);
+    equipPower(piece, slot, id) {
+      const row = d.eq.pw[piece];
+      if (!row || slot < 0 || slot > 1) return;
+      if (id) {
+        const p = root.ICPowers.BYID[id];
+        if (!p || p.piece !== piece || !has("pw", id)) return;
+        const o = row.indexOf(id);
+        if (o >= 0) row[o] = null;
+        row[slot] = id;
+      } else row[slot] = null;
+      d.fresh.inv = d.fresh.inv.filter(x => x !== id);
       persist();
     },
-    pieceEq() { return d.eq.pcs; },
+    loadout() { return d.eq.pw; },
     fresh(k) { return d.fresh[k].slice(); },
     clearFresh(k) { if (d.fresh[k].length) { d.fresh[k] = []; persist(); } },
     equip(kind, id) {

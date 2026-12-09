@@ -3,31 +3,30 @@
   const E = window.ICEngine, N = window.ICNotation;
   const OF = E.OF, FILE = E.FILE, RANK = E.RANK, ABS = E.ABS;
 
-  const V = window.ICVariants, C = window.ICContent;
-  const RCOL = { common: "#b1b1b1", uncommon: "#60aa3a", rare: "#4da7e5", epic: "#b259d3", legendary: "#d37841" };
+  const V = window.ICVariants, C = window.ICContent, P = window.ICPowers;
+  const RCOL = { common: "#b1b1b1", rare: "#4da7e5", epic: "#b259d3", legendary: "#d37841" };
   const ROSTER = C.BOTS.map(b => [b.name, b.rating, b.level]);
   const BOT_ART = C.BOTS.map(b => b.art);
-  function baseT(t) { return t > 6 ? V.byId[t].baseT : t; }
   const GLYPH = { 1: "wp", 2: "wn", 3: "wb", 4: "wr", 5: "wq", 6: "wk" };
   const ART = window.ICPIECES || {};
   function code(p) {
-    const t = ABS(p), v = t > 6 ? V.byId[t] : null;
-    const c = v ? (v.art ? "w" + v.art : GLYPH[v.baseT]) : GLYPH[t];
+    const c = GLYPH[ABS(p)];
     return p > 0 ? c : "b" + c.slice(1);
   }
   function img(p) { return ART[code(p)] || ""; }
 
   const SCALE = { 1: 0.74, 2: 0.84, 3: 0.86, 4: 0.8, 5: 0.92, 6: 0.94 };
+  const BOLT = "<svg viewBox='0 0 24 24'><path d='M13 2L4 14h6l-1 8 9-12h-6z'/></svg>";
+  const SHLD = "<svg viewBox='0 0 24 24'><path d='M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z'/></svg>";
+  function gemHtml(p) { return "<span class='gem' style='--gc:" + RCOL[p.rarity] + "'>" + (p.kind === "passive" ? SHLD : BOLT) + "</span>"; }
+  function topRarity(list) { return list.reduce((a, x) => (!a || P.RRANK[x.rarity] > P.RRANK[a] ? x.rarity : a), ""); }
   function setArt(el, p) {
     const key = code(p);
     if (el.dataset.art === key) return;
     el.dataset.art = key;
-    const vd = ABS(p) > 6 ? V.byId[ABS(p)] : null;
-    if (vd && !vd.art) { el.dataset.vb = vd.fen.toUpperCase(); el.style.setProperty("--vc", vd.color); }
-    else { delete el.dataset.vb; el.style.removeProperty("--vc"); }
     let im = el.firstChild;
     if (!im) { im = document.createElement("img"); im.alt = ""; im.draggable = false; el.appendChild(im); }
-    const k = SCALE[baseT(ABS(p))];
+    const k = SCALE[ABS(p)];
     im.src = img(p);
     im.style.width = (k * 100) + "%";
     im.style.left = ((1 - k) / 2 * 100) + "%";
@@ -239,7 +238,10 @@
   const overlay = document.getElementById("overlay");
 
   let game = E.startPosition();
-  let varGame = false;
+  let ps = P.newState(game, {}, {});
+  let pstack = [];
+  let armed = null;
+  let pbarFor = "";
   let humanWhite = true;
   let botIndex = 4;
   let sideChoice = "w";
@@ -259,7 +261,7 @@
   let replyGen = -1;
   let reqId = 0;
   const Save = window.ICSave, Fx = window.ICFx, ALL_LESSONS = window.ICLessons;
-  function lessonsNow() { return ALL_LESSONS.filter(L => !L.piece || Save.has("piece", L.piece)); }
+  function lessonsNow() { return ALL_LESSONS; }
   let LESSONS = lessonsNow();
   let mode = "game";
   let teachBusy = false;
@@ -279,9 +281,9 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=23");
+      worker = new Worker("js/worker.js?v=24");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
-      worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId); };
+      worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId, P.anyLoad(ps)); };
     } catch (err) { worker = null; }
   }
 
@@ -340,7 +342,7 @@
     clearTimeout(ovTimer);
     ovTimer = setTimeout(() => overlay.classList.remove("show", "closing"), 170);
   }
-  function resetHistory() { plies = []; snaps = [game.toFen()]; keys = [posKey(game)]; viewPly = 0; viewCache = null; }
+  function resetHistory() { plies = []; pstack = []; snaps = [game.toFen()]; keys = [posKey(game) + "|" + P.sig(ps)]; viewPly = 0; viewCache = null; armed = null; }
   function isLive() { return viewPly === plies.length; }
   function viewState() {
     if (isLive()) return game;
@@ -348,9 +350,31 @@
     return viewCache.st;
   }
 
+  function loadFor(white, t) {
+    const row = ps.load[white ? 0 : 1][GLYPH[t][1]] || [];
+    return row.filter(Boolean).map(id => P.BYID[id]);
+  }
+  function decorate(el, p, frozen) {
+    const list = mode === "teach" ? [] : loadFor(p > 0, ABS(p));
+    const sg = list.map(x => x.id).join(",") + (frozen ? "|f" : "");
+    if (el.dataset.dec === sg) return;
+    el.dataset.dec = sg;
+    const old = el.querySelector(".gems");
+    if (old) old.remove();
+    el.classList.toggle("frozen", !!frozen);
+    el.classList.toggle("pwr", list.length > 0);
+    if (list.length) {
+      el.style.setProperty("--gc", RCOL[topRarity(list)]);
+      const g = document.createElement("span");
+      g.className = "gems";
+      g.innerHTML = list.map(gemHtml).join("");
+      el.appendChild(g);
+    } else el.style.removeProperty("--gc");
+  }
   function renderPieces() {
     const seen = {};
     const st = viewState();
+    const live = isLive();
     for (let s = 0; s < 64; s++) {
       const p = st.sq[s];
       if (p === 0) continue;
@@ -358,6 +382,7 @@
       let el = pieceEls[s];
       if (!el) { el = document.createElement("div"); el.className = "pc born"; boardEl.appendChild(el); pieceEls[s] = el; }
       setArt(el, p);
+      decorate(el, p, live && mode !== "teach" && !!P.frozenAt(ps, st, s));
       const { x, y } = xy(s);
       el.style.left = (x * 12.5) + "%";
       el.style.top = (y * 12.5) + "%";
@@ -374,9 +399,9 @@
     lastHlPly = viewPly;
     if (viewPly > 0) {
       const lm = plies[viewPly - 1].mv;
-      addHl(lm.from, "last" + (fresh ? " fresh" : ""));
-      addHl(lm.to, "last" + (fresh ? " fresh" : ""));
-      if (review) {
+      if (lm.from >= 0) addHl(lm.from, "last" + (fresh ? " fresh" : ""));
+      if (lm.to >= 0 && lm.to !== lm.from) addHl(lm.to, "last" + (fresh ? " fresh" : ""));
+      if (review && lm.to >= 0) {
         const bd = addHl(lm.to, "rbadge");
         const Q = QUAL[review.q[viewPly - 1]];
         bd.innerHTML = "<i style='background:" + Q.color + "'>" + Q.sym + "</i>";
@@ -392,19 +417,23 @@
         else addHl(m.to, "dot");
       }
     }
-    if ((!gameOver || !isLive()) && E.inCheck(st, st.wtm)) {
+    if (isLive()) {
+      ps.drops.forEach(d => { const h = addHl(d.sq, "mark"); h.innerHTML = "<b>" + d.t + "</b>"; });
+      if (armed) armedMarks().forEach(m => addHl(m[0], m[1]));
+    }
+    if ((!gameOver || !isLive()) && (isLive() ? P.inCheckPw(st, ps, st.wtm) : E.inCheck(st, st.wtm))) {
       const ks = st.kingSquare(st.wtm);
       if (ks >= 0) addHl(ks, "check" + (fresh ? " fresh" : ""));
     }
   }
 
-  function render() { renderPieces(); renderHighlights(); updateCards(); markCurrent(); syncReviewBtn(); if (review) renderFb(); }
+  function render() { renderPieces(); renderHighlights(); updateCards(); markCurrent(); syncReviewBtn(); renderBanner(); renderPbar(); if (review) renderFb(); }
 
   function updateCards() {
     const start = { 1: 8, 2: 2, 3: 2, 4: 2, 5: 1 };
     const wc = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, bc = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     const vs = viewState();
-    for (let s = 0; s < 64; s++) { const p = vs.sq[s]; const t = baseT(ABS(p)); if (t >= 1 && t <= 5) { if (p > 0) wc[t]++; else bc[t]++; } }
+    for (let s = 0; s < 64; s++) { const p = vs.sq[s]; const t = ABS(p); if (t >= 1 && t <= 5) { if (p > 0) wc[t]++; else bc[t]++; } }
     const VAL = { 1: 1, 2: 3, 3: 3, 4: 5, 5: 9 };
     const GY = { 1: "♙", 2: "♘", 3: "♗", 4: "♖", 5: "♕" };
     let wPts = 0, bPts = 0, whiteCapStr = "", blackCapStr = "";
@@ -418,6 +447,7 @@
     if (mode === "local") {
       fillCard(topCard, { nm: "Black", cap: blackCapStr, adv: advStr(-diff), white: false, av: "bk" }, isTurn(false));
       fillCard(botCard, { nm: "White", cap: whiteCapStr, adv: advStr(diff), white: true, av: "wk" }, isTurn(true));
+      paintOpp();
       return;
     }
     const name = ROSTER[botIndex][0] + " · " + ROSTER[botIndex][1];
@@ -425,6 +455,13 @@
     const bot = { nm: name, cap: humanWhite ? blackCapStr : whiteCapStr, adv: advStr(humanWhite ? -diff : diff), white: !humanWhite, av: BOT_ART[botIndex] };
     fillCard(topCard, bot, isTurn(bot.white));
     fillCard(botCard, human, isTurn(human.white));
+    paintOpp();
+  }
+  function paintOpp() {
+    const host = document.getElementById("oppPw");
+    if (!host) return;
+    const ids = mode === "game" ? P.equippedIds(ps, !humanWhite) : [];
+    host.innerHTML = ids.map(id => { const p = P.BYID[id]; return "<span style='--rc:" + RCOL[p.rarity] + "' title='" + p.desc.replace(/'/g, "&#39;") + "'>" + p.name + "</span>"; }).join("");
   }
   function advStr(d) { return d > 0 ? " +" + d : ""; }
   function isTurn(white) { return !gameOver && isLive() && game.wtm === white; }
@@ -444,18 +481,27 @@
   }
 
   function own(white) { return mode === "local" ? white === game.wtm : white === humanWhite; }
+  function selectSq(s) {
+    selected = s;
+    legalSel = P.legalMoves(game, ps).filter(m => m.from === s);
+  }
+  function disarm() {
+    armed = null;
+    legalSel = selected >= 0 ? P.legalMoves(game, ps).filter(m => m.from === selected) : [];
+    renderHighlights(); renderBanner(); renderPbar();
+  }
   function onSquareClick(s) {
     if (!humanToMove()) return;
     const p = game.sq[s];
+    if (armed) { if (armedClick(s)) return; disarm(); }
     if (selected >= 0) {
       const targets = legalSel.filter(m => m.to === s);
       if (targets.length > 0) { chooseMove(targets); return; }
     }
-    if (p !== 0 && own(p > 0)) {
-      selected = s;
-      legalSel = E.generateLegal(game).filter(m => m.from === s);
-      renderHighlights();
-    } else { selected = -1; legalSel = []; renderHighlights(); }
+    if (p !== 0 && own(p > 0)) selectSq(s);
+    else { selected = -1; legalSel = []; }
+    renderHighlights();
+    renderPbar();
   }
 
   function chooseMove(targets) {
@@ -468,34 +514,218 @@
   }
 
   function applyHuman(m) {
-    pushMove(m);
+    armed = null;
+    pushPly(m);
     selected = -1; legalSel = [];
     render();
+    afterPly();
+  }
+  function afterPly() {
     const g0 = gen;
     if (!checkEnd() && mode !== "local") setTimeout(() => botTurn(g0), 220);
   }
 
-  function pushMove(m) {
+  const logBox = document.getElementById("logBox");
+  const chatBox = document.getElementById("chatBox");
+  const bslot = document.getElementById("bslot");
+  const pbarEl = document.getElementById("pbar");
+  function who(white) { return mode === "local" ? (white ? "White" : "Black") : white === humanWhite ? "You" : ROSTER[botIndex][0]; }
+  function addLog(html, color) {
+    const d = document.createElement("div");
+    d.className = "le";
+    if (color) d.style.setProperty("--rc", color);
+    d.innerHTML = html;
+    logBox.appendChild(d);
+    while (logBox.children.length > 80) logBox.firstChild.remove();
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+  function resetLog() { logBox.innerHTML = ""; chatBox.innerHTML = ""; }
+  function logPly(info, m, white) {
+    if (m.pw) {
+      const pd = P.BYID[m.pw];
+      let extra = "";
+      if (m.pw === "purple") extra = ". " + info.removed.length + (info.removed.length === 1 ? " piece" : " pieces") + " erased";
+      else if (m.pw === "timestop") extra = ". " + (info.frozen ? info.frozen.length : 0) + " pieces frozen for 2 turns";
+      else if (info.removed.length) extra = ". " + info.removed.length + (info.removed.length === 1 ? " piece" : " pieces") + " taken";
+      addLog("<b>" + who(white) + "</b> used " + pd.name + extra, RCOL[pd.rarity]);
+    }
+    info.notes.forEach(n => addLog(n.text, n.id ? RCOL[P.BYID[n.id].rarity] : ""));
+  }
+  function animate(info) {
+    info.removed.forEach(r => { if (pieceEls[r.sq]) { dropEl(pieceEls[r.sq]); delete pieceEls[r.sq]; } });
+    info.moved.forEach(mm => relocate(mm.from, mm.to));
+  }
+
+  function pushPly(m) {
     if (!isLive()) { viewPly = plies.length; renderPieces(); }
-    const san = N.toSan(game, m);
-    const num = game.full;
-    const wasWhite = game.wtm;
-    const epSq = m.flag === E.FLAG.EnPassant ? (wasWhite ? m.to - 8 : m.to + 8) : -1;
-    const took = game.sq[m.to] !== 0 || epSq >= 0;
-    if (took && mode === "game" && wasWhite === humanWhite) gameCaps++;
-    game.make(m);
-    plies.push({ mv: m, san, white: wasWhite });
+    const wasWhite = game.wtm, num = game.full;
+    pstack.push({ g: game.clone(), ps: JSON.stringify(ps) });
+    let san, info, rec;
+    if (m.pw) {
+      const pd = P.BYID[m.pw];
+      san = pd.name + (m.to >= 0 && m.to !== m.from ? " " + E.sqName(m.to) : "");
+      info = P.applyAction(game, ps, m);
+      rec = { from: m.from, to: m.to, flag: 0, promo: 0 };
+    } else {
+      san = N.toSan(game, m);
+      info = P.playMove(game, ps, m);
+      rec = m;
+    }
+    if (mode === "game" && wasWhite === humanWhite) gameCaps += info.removed.filter(r => (r.pc > 0) !== wasWhite).length;
+    plies.push({ mv: rec, san, white: wasWhite });
     snaps.push(game.toFen());
-    keys.push(posKey(game));
+    keys.push(posKey(game) + "|" + P.sig(ps));
     viewPly = plies.length;
-    shiftPieces(m, epSq);
+    animate(info);
     addMoveRow(num, wasWhite, san, plies.length);
-    if (E.inCheck(game, game.wtm)) Sound.check();
+    logPly(info, m, wasWhite);
+    if (P.inCheckPw(game, ps, game.wtm)) Sound.check();
+    else if (m.pw) { if (info.removed.length) Sound.capture(); else Sound.promote(); }
     else if (m.flag === E.FLAG.Promotion) Sound.promote();
     else if (m.flag === E.FLAG.CastleKing || m.flag === E.FLAG.CastleQueen) Sound.castle();
-    else if (took) Sound.capture();
+    else if (info.removed.length) Sound.capture();
     else Sound.move(mode === "local" || wasWhite === humanWhite);
+    return info;
   }
+  function passTurn() {
+    const white = game.wtm, num = game.full;
+    pstack.push({ g: game.clone(), ps: JSON.stringify(ps) });
+    const info = P.doPass(game, ps);
+    plies.push({ mv: { from: -1, to: -1, flag: 0, promo: 0 }, san: "pass", white });
+    snaps.push(game.toFen());
+    keys.push(posKey(game) + "|" + P.sig(ps));
+    viewPly = plies.length;
+    addMoveRow(num, white, "pass", plies.length);
+    addLog("<b>" + who(white) + "</b> has no move, so the turn is skipped");
+    info.notes.forEach(n => addLog(n.text, n.id ? RCOL[P.BYID[n.id].rarity] : ""));
+    render();
+  }
+
+  function armedMarks() {
+    const out = [], a = armed;
+    if (a.aim === "target") a.acts.forEach(x => out.push([x.to, game.sq[x.to] !== 0 ? "hit" : "aim"]));
+    else if (a.aim === "line") {
+      if (a.pick) P.purpleLine(game, a.pick.from, a.pick.dx, a.pick.dy).forEach(q => out.push([q, "hit"]));
+      else a.acts.forEach(x => out.push([x.to, "aim"]));
+    } else if (a.aim === "two") a.picks.forEach(q => out.push([q, "aim"]));
+    else if (a.id === "advance") {
+      const pawn = humanWhite ? 1 : -1, d = humanWhite ? 8 : -8;
+      for (let q = 0; q < 64; q++) if (game.sq[q] === pawn && !P.frozenAt(ps, game, q) && game.sq[q + d] === 0) out.push([q, "aim"]);
+    } else if (a.id === "timestop") {
+      const k = game.kingSquare(humanWhite);
+      for (let q = 0; q < 64; q++) {
+        const pc = game.sq[q];
+        if (pc === 0 || (pc > 0) === humanWhite || ABS(pc) === 6) continue;
+        if (Math.max(Math.abs(FILE(q) - FILE(k)), Math.abs(RANK(q) - RANK(k))) <= 4) out.push([q, "hit"]);
+      }
+    }
+    return out;
+  }
+  function armedClick(s) {
+    const a = armed;
+    if (a.aim === "target") {
+      const act = a.acts.find(x => x.to === s);
+      if (!act) return false;
+      applyHuman(act);
+      return true;
+    }
+    if (a.aim === "line") {
+      const act = a.acts.find(x => x.to === s || P.purpleLine(game, x.from, x.dx, x.dy).indexOf(s) >= 0);
+      if (!act) return false;
+      a.pick = act;
+      renderHighlights(); renderBanner();
+      return true;
+    }
+    if (a.aim === "two") {
+      if (game.sq[s] !== 0) return false;
+      const i = a.picks.indexOf(s);
+      if (i >= 0) a.picks.splice(i, 1);
+      else if (a.picks.length < 2) a.picks.push(s);
+      else a.picks[1] = s;
+      renderHighlights(); renderBanner();
+      return true;
+    }
+    return false;
+  }
+  function confirmPower() {
+    const a = armed;
+    if (!a) return;
+    let act = null;
+    if (a.aim === "now") act = a.acts[0];
+    else if (a.aim === "line") act = a.pick;
+    else if (a.aim === "two" && a.picks.length === 2) {
+      act = { pw: "airdrop", from: a.from, to: a.picks[0], to2: a.picks[1] };
+      if (!P.airdropOk(game, ps, act)) { Sound.incorrect(); Fx.toast("That would leave your king in check"); return; }
+    }
+    if (act) applyHuman(act);
+  }
+  const NOW_TEXT = { advance: "Advance: every pawn that can step forward will.", timestop: "Time Stop: freeze the marked enemy pieces for 2 turns?" };
+  function renderBanner() {
+    if (!armed || !humanToMove()) { bslot.innerHTML = ""; return; }
+    const a = armed, p = P.BYID[a.id];
+    let msg, ok = true, go = true;
+    if (a.aim === "target") { msg = p.name + ": tap a highlighted square."; go = false; }
+    else if (a.aim === "line") { msg = a.pick ? p.name + ": erase this line?" : p.name + ": tap where the line should end."; ok = !!a.pick; }
+    else if (a.aim === "two") { msg = p.name + ": pick 2 empty squares (" + a.picks.length + "/2)."; ok = a.picks.length === 2; }
+    else msg = NOW_TEXT[a.id];
+    bslot.innerHTML = "<div class='banner' style='--rc:" + RCOL[p.rarity] + "'><span>" + msg + "</span><span class='sp'></span>" +
+      (go ? "<button class='go' data-b='go'" + (ok ? "" : " disabled") + ">Confirm</button>" : "") + "<button class='no' data-b='no'>Back</button></div>";
+  }
+  bslot.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.dataset.b === "go") confirmPower();
+    else if (b.dataset.b === "no") disarm();
+  });
+
+  function pwCell(id, key) {
+    if (!id) return "<div class='pw empty'><span class='pi'>+</span><div class='tx'><div class='nmx'>Empty slot</div><div class='st'>Equip one in Inventory</div></div></div>";
+    const p = P.BYID[id], c = RCOL[p.rarity], white = humanWhite;
+    const art = "<span class='pi'><img alt='' src='" + (ART["w" + key] || "") + "'></span>";
+    const tag = (p.kind === "active" ? "ACTIVE" : "PASSIVE") + " &middot; " + p.rarity.toUpperCase();
+    if (p.kind === "passive") {
+      const st = id === "hydra" ? ps.hydra[white ? 0 : 1] + " left" : "Always on";
+      return "<div class='pw passive' style='--rc:" + c + "'><span class='ptag'>PASSIVE</span>" + art + "<div class='tx'><div class='nmx'>" + p.name + "</div><div class='ty' style='color:" + c + "'>" + tag + "</div><div class='st'>" + st + "</div></div></div>";
+    }
+    const left = P.usesLeft(ps, white, id), cd = P.cdLeft(ps, white, id);
+    let st = "";
+    for (let i = 0; i < p.uses; i++) st += "<i" + (i < left ? "" : " class='off'") + "></i>";
+    st = "<div class='pips'>" + st + "</div>";
+    let txt = "Ready";
+    if (left <= 0) txt = "No uses left"; else if (cd > 0) txt = "Ready in " + cd + (cd === 1 ? " turn" : " turns");
+    const dead = left <= 0 || cd > 0;
+    return "<button class='pw" + (dead ? " used" : "") + (armed && armed.id === id ? " armed" : "") + "' data-pw='" + id + "' style='--rc:" + c + "'>" + art +
+      "<div class='tx'><div class='nmx'>" + p.name + "</div><div class='ty' style='color:" + c + "'>" + tag + "</div><div class='st'>" + txt + "</div>" + st + "</div></button>";
+  }
+  function renderPbar() {
+    if (mode !== "game") { pbarEl.innerHTML = ""; return; }
+    const t = selected >= 0 && isLive() && game.sq[selected] !== 0 && own(game.sq[selected] > 0) ? ABS(game.sq[selected]) : 0;
+    if (!t) { pbarEl.innerHTML = "<div class='pw hint'>Tap one of your pieces to see its powers.</div>"; return; }
+    const key = GLYPH[t][1], row = ps.load[humanWhite ? 0 : 1][key];
+    pbarEl.innerHTML = row.map(id => pwCell(id, key)).join("");
+  }
+  function noTarget(id) {
+    return { spearhead: "No enemy in front of this pawn", hypergamy: "No enemy in front of this pawn", advance: "No pawn can step forward", decree: "No enemy next to your king", guard: "No free square next to your king",
+      ricochet: "No bounce shot from here", trample: "No empty square to jump to", cannon: "No piece to jump and capture", purple: "Nothing to aim at", timestop: "No enemy within 4 squares of your king", bankai: "Needs a pawn that has moved twice" }[id] || "No target";
+  }
+  function armPower(id) {
+    if (!humanToMove() || selected < 0) return;
+    const p = P.BYID[id];
+    if (armed && armed.id === id) { disarm(); return; }
+    if (!P.avail(ps, humanWhite, id)) { Sound.incorrect(); Fx.toast(P.whyNot(ps, humanWhite, id) || "Not ready"); return; }
+    let acts = [];
+    if (p.aim !== "two") {
+      acts = P.actionsFor(game, ps, id, selected);
+      if (!acts.length) { Sound.incorrect(); Fx.toast(noTarget(id)); return; }
+    }
+    armed = { id, from: selected, aim: p.aim, acts, pick: null, picks: [] };
+    legalSel = [];
+    renderHighlights(); renderBanner(); renderPbar();
+  }
+  pbarEl.addEventListener("click", e => {
+    const b = e.target.closest("[data-pw]");
+    if (b) armPower(b.dataset.pw);
+  });
 
   function dropEl(el) {
     el.classList.add("gone");
@@ -525,7 +755,7 @@
     return E.generateLegal(game).find(m => m.from === f && m.to === t && (m.flag !== E.FLAG.Promotion || m.promo === pr)) || null;
   }
   function randomMove() {
-    const all = E.generateLegal(game);
+    const all = P.legalMoves(game, ps);
     return all.length ? all[Math.floor(Math.random() * all.length)] : null;
   }
   function botTurn(g0) {
@@ -536,30 +766,31 @@
     thinkStart = Date.now();
     const r = ++reqId;
     if (isLive()) setStatus(ROSTER[botIndex][0] + " is thinking…");
-    const fen = game.toFen(), idx = botIndex;
-    if (C.BOTS[idx].engine !== "sf" || game.hasVar) { jsBot(r, fen, idx); return; }
+    const fen = game.toFen(), idx = botIndex, pw = P.anyLoad(ps);
+    if (C.BOTS[idx].engine !== "sf" || pw) { jsBot(r, fen, idx, pw); return; }
     SF.ready.then(() => {
       if (r !== reqId) return;
       const started = SF.go(fen, idx, uci => {
         if (r !== reqId) return;
         const m = RAND[idx] && Math.random() < RAND[idx] ? randomMove() : fromUci(uci);
-        if (m) onBotMove(m, r); else jsBot(r, fen, idx);
-      }, () => { if (r === reqId) jsBot(r, fen, idx); });
-      if (!started) jsBot(r, fen, idx);
+        if (m) onBotMove(m, r); else jsBot(r, fen, idx, false);
+      }, () => { if (r === reqId) jsBot(r, fen, idx, false); });
+      if (!started) jsBot(r, fen, idx, false);
     });
   }
-  function jsBot(r, fen, idx) {
+  function jsBot(r, fen, idx, pw) {
     const level = ROSTER[idx][2];
     if (worker) {
-      worker.postMessage({ fen, level, gen: r });
-      setTimeout(() => { if (thinking && r === reqId && replyGen !== r) { worker = null; runInline(level, r); } }, 6000);
-    } else runInline(level, r);
+      worker.postMessage({ fen, level, gen: r, ps: pw ? ps : undefined });
+      setTimeout(() => { if (thinking && r === reqId && replyGen !== r) { worker = null; runInline(level, r, pw); } }, 6000);
+    } else runInline(level, r, pw);
   }
-  function runInline(level, r) {
+  function runInline(level, r, pw) {
     setTimeout(() => {
       if (r !== reqId || replyGen === r) return;
-      const b = new window.ICBot.Bot(level);
-      onBotMove(b.choose(game.clone()), r);
+      const gc = game.clone();
+      const m = pw ? P.botTurn(gc, P.clonePs(ps), level) : new window.ICBot.Bot(level).choose(gc);
+      onBotMove(m, r);
     }, 30);
   }
   function onBotMove(m, r) {
@@ -570,17 +801,24 @@
       if (r !== reqId) return;
       thinking = false;
       if (gameOver || !m) { liveStatus(); return; }
-      const all = E.generateLegal(game);
-      let mm = all.find(x => x.from === m.from && x.to === m.to && x.flag === m.flag && x.promo === m.promo);
-      if (!mm) {
-        const bb = new window.ICBot.Bot(Math.max(1, ROSTER[botIndex][2]));
-        mm = bb.choose(game.clone()) || all[0];
+      let pick = null;
+      if (m.pw) {
+        const ok = m.pw === "airdrop" ? P.airdropOk(game, ps, m) : P.actionsFor(game, ps, m.pw, m.from).some(x => x.to === m.to && x.to2 === m.to2 && x.dx === m.dx && x.dy === m.dy);
+        if (ok) pick = m;
+      } else {
+        const all = P.legalMoves(game, ps);
+        const f = all.find(x => x.from === m.from && x.to === m.to && x.flag === m.flag && x.promo === m.promo);
+        if (f) pick = E.mv(f.from, f.to, f.flag, f.promo);
       }
-      if (!mm) { liveStatus(); return; }
-      pushMove(E.mv(mm.from, mm.to, mm.flag, mm.promo));
+      if (!pick) {
+        const alt = randomMove();
+        if (alt) pick = E.mv(alt.from, alt.to, alt.flag, alt.promo);
+      }
+      if (!pick) { liveStatus(); return; }
+      pushPly(pick);
       selected = -1; legalSel = [];
       render();
-      checkEnd();
+      afterPly();
     }, wait);
   }
 
@@ -623,7 +861,7 @@
   }
   function liveStatus() {
     if (gameOver) return;
-    const st = E.status(game);
+    const st = P.status(game, ps);
     if (thinking) setStatus(ROSTER[botIndex][0] + " is thinking…");
     else if (st === E.RESULT.Check) setStatus("Check!", true);
     else setStatus(turnText());
@@ -651,25 +889,33 @@
   }
   function undo() {
     if (thinking) return;
-    const n = mode === "local" ? 1 : (game.wtm === humanWhite ? 2 : 1);
-    const min = mode === "local" ? 0 : (humanWhite ? 0 : 1);
-    if (plies.length - n < min) return;
+    let n = 1;
+    if (mode !== "local") while (n <= pstack.length && pstack[pstack.length - n].g.wtm !== humanWhite) n++;
+    if (n > pstack.length) return;
     gen++;
     reqId++;
     SF.cancel();
-    for (let i = 0; i < n; i++) game.unmake();
+    const e = pstack[pstack.length - n];
+    game = e.g.clone();
+    ps = JSON.parse(e.ps);
+    pstack.length -= n;
     plies.length -= n; snaps.length -= n; keys.length -= n;
     viewPly = plies.length; viewCache = null;
     gameOver = false; resultTag = "*";
-    selected = -1; legalSel = [];
+    selected = -1; legalSel = []; armed = null;
     resetReview();
     hideOverlay();
     rebuildMoves();
     render();
     liveStatus();
+    addLog("A move was taken back");
   }
 
-  function checkEnd() { return applyStatus(E.status(game)); }
+  function checkEnd() {
+    let st = P.status(game, ps), guard = 0;
+    while (st === P.PASS && guard++ < 6) { passTurn(); st = P.status(game, ps); }
+    return applyStatus(st);
+  }
   function applyStatus(st) {
     renderHighlights();
     if (st !== E.RESULT.Checkmate && st !== E.RESULT.Stalemate) {
@@ -725,11 +971,11 @@
           : note ? "<p class='enote'>" + note + "</p>" : "") +
       "<button class='btn' id='again'>Rematch</button>" +
       "<div class='ebtns'><button class='btn ghost' id='toMenu'>Menu</button>" +
-      "<button class='btn ghost' id='close'>Review moves</button></div></div></div>";
+      "<button class='btn ghost' id='close'>" + (P.anyLoad(ps) ? "Close" : "Review moves") + "</button></div></div></div>";
     openOverlay();
     document.getElementById("again").onclick = () => { hideOverlay(); newGame(); };
     document.getElementById("toMenu").onclick = showBots;
-    document.getElementById("close").onclick = () => { hideOverlay(); startReview(); };
+    document.getElementById("close").onclick = () => { hideOverlay(); if (!P.anyLoad(ps)) startReview(); };
     if (rw) setTimeout(() => Fx.countUp(document.getElementById("rw"), rw, 700), 350);
     if (kind === "win") setTimeout(() => Fx.confetti(window.innerWidth / 2, window.innerHeight / 3, 110), 300);
   }
@@ -749,8 +995,11 @@
   function newGame() {
     humanWhite = mode === "local" || sideChoice === "w" ? true : sideChoice === "b" ? false : Math.random() < 0.5;
     flip = !humanWhite;
-    game = E.startPosition(mode === "local" ? undefined : V.startFenEq(C.BOTS[botIndex].swap, Save.pieceEq(), humanWhite));
-    varGame = !!game.hasVar;
+    game = E.startPosition();
+    const bl = mode === "local" ? {} : C.BOTS[botIndex].pw, hl = mode === "local" ? {} : Save.loadout();
+    ps = P.newState(game, humanWhite ? hl : bl, humanWhite ? bl : hl);
+    resetLog();
+    addLog("Game started" + (mode === "local" ? "" : " against " + ROSTER[botIndex][0]));
     gen++;
     reqId++;
     SF.cancel();
@@ -1010,8 +1259,9 @@
 
   function syncReviewBtn() {
     const b = document.getElementById("reviewBtn");
-    b.disabled = !(gameOver && plies.length > 0);
-    b.title = "";
+    const pg = P.anyLoad(ps);
+    b.disabled = !(gameOver && plies.length > 0) || pg;
+    b.title = pg ? "Reviews are off in power games" : "";
   }
   function resetReview() {
     reviewRun++;
@@ -1026,7 +1276,7 @@
     const box = document.getElementById("reviewBox");
     box.classList.remove("hide");
     box.innerHTML = "<div class='rvprog'><span>Reviewing your game</span><div class='sbar'><i id='rvBar' style='width:0%'></i></div></div>";
-    const useJs = varGame || game.hasVar;
+    const useJs = false;
     const AN = useJs ? JsAnalyzer : Analyzer;
     if (useJs) box.insertAdjacentHTML("beforeend", "<p class='rvnote'>Special piece games are reviewed with the built-in engine, so it takes a little longer.</p>");
     try { await AN.init(); } catch (e) {
@@ -1171,18 +1421,16 @@
     document.documentElement.style.setProperty("--dark", t.dark);
   }
 
-  function usedVariants(i) {
-    const keys = {};
-    Object.values(C.BOTS[i].swap).forEach(k => { keys[k] = true; });
-    return V.list.filter(v => keys[v.key]);
+  function botPowers(i) {
+    const l = P.normLoad(C.BOTS[i].pw), out = [];
+    P.PIECES.forEach(r => l[r[0]].forEach(id => { if (id && out.indexOf(id) < 0) out.push(id); }));
+    return out.map(id => P.BYID[id]);
   }
-  function pieceIcon(v) {
-    const key = v.art ? "w" + v.art : GLYPH[v.baseT];
-    return "<span class='pi' title='" + v.name + "' style='--vc:" + v.color + "'><img alt='' src='" + (ART[key] || "") + "'>" +
-      (v.art ? "" : "<i>" + v.fen.toUpperCase() + "</i>") + "</span>";
+  function pieceIcon(p) {
+    return "<span class='pi' title='" + p.name + "' style='--vc:" + RCOL[p.rarity] + "'><img alt='' src='" + (ART["w" + p.piece] || "") + "'></span>";
   }
   function piecesRow(i) {
-    const vs = usedVariants(i);
+    const vs = botPowers(i);
     return vs.length ? vs.map(pieceIcon).join("") : "<span class='classic'>Classic chess</span>";
   }
   function makeBotCard(i, n) {
@@ -1207,14 +1455,14 @@
     const rec = Save.data().stats.bots[i] || { w: 0, l: 0, d: 0 };
     const first = Save.winPay(i).first;
     const base = Save.base(i);
-    const vs = usedVariants(i);
+    const vs = botPowers(i);
     const rules = vs.length
-      ? vs.map(v => "<div class='rule'>" + pieceIcon(v) + "<div><b>" + v.name + "</b><span>" + v.desc + "</span></div></div>").join("")
-      : "<div class='rule'><div><b>Standard rules</b><span>No special pieces. Just chess.</span></div></div>";
+      ? vs.map(v => "<div class='rule'>" + pieceIcon(v) + "<div><b>" + v.name + "</b><span style='color:" + RCOL[v.rarity] + "'>" + (v.kind === "active" ? "Active" : "Passive") + " &middot; " + P.RNAME(v.rarity) + " &middot; " + P.PIECES.find(x => x[0] === v.piece)[1] + "</span><span>" + v.desc + "</span></div></div>").join("")
+      : "<div class='rule'><div><b>Standard rules</b><span>No powers. Just chess.</span></div></div>";
     overlay.innerHTML =
       "<div class='modal binfo' style='--tc:" + b.color + "'><div class='bih'>" + discHtml(b.art) +
       "<div><span class='ek'>Bot " + (i + 1) + " of " + C.BOTS.length + "</span><h3>" + b.name + "</h3><span class='bsub'>" + b.rating + " rating</span></div></div>" +
-      "<div class='bib'><p class='bq'>" + b.blurb + "</p><h4>Pieces on the board</h4>" + rules +
+      "<div class='bib'><p class='bq'>" + b.blurb + "</p><h4>Powers in play</h4>" + rules +
       "<div class='bpay'><span class='coin'></span><b>+" + (first ? base : Save.winPay(i).pay) + "</b><em>" + (first ? "first win" : "rematch win") +
       (first ? "" : " (first win was +" + base + ")") + "</em></div>" +
       "<p class='bnote'>" + (rec.w + rec.d + rec.l ? "Your record: " + rec.w + "W " + rec.d + "D " + rec.l + "L" : "You have not played this bot yet.") + "</p>" +
@@ -1245,10 +1493,7 @@
   }
 
   let lessonQ = "";
-  function lessonDisc(L) {
-    const h = discHtml(L.art);
-    return L.badge ? h.replace(/<\/span>$/, "<i class='dbdg' style='background:" + V.byKey[L.piece].color + "'>" + L.badge + "</i></span>") : h;
-  }
+  function lessonDisc(L) { return discHtml(L.art); }
   function fillLessons() {
     const grid = document.getElementById("learnGrid");
     const done = Save.data().lessons, fl = Save.fresh("learn"), q = lessonQ.trim().toLowerCase();
@@ -1259,7 +1504,7 @@
       const c = document.createElement("button");
       c.className = "bot" + (done[L.name] ? " done" : "");
       c.style.setProperty("--i", shown++);
-      c.innerHTML = (L.piece && fl.indexOf(L.piece) >= 0 ? "<i class='shstar'>*</i>" : "") + lessonDisc(L) + "<span class='bn'>" + L.name + "</span><span class='be'>" + L.steps.length + " steps</span>" +
+      c.innerHTML = lessonDisc(L) + "<span class='bn'>" + L.name + "</span><span class='be'>" + L.steps.length + " steps</span>" +
         "<span class='bt'>" + (done[L.name] ? "Completed" : "New") + "</span>";
       c.onclick = () => startLesson(i);
       grid.appendChild(c);
@@ -1284,7 +1529,7 @@
     hintMove = null; teachBusy = false;
     if (st.fen) {
       game = new E.State().loadFen(st.fen);
-      varGame = !!game.hasVar;
+      ps = P.newState(game, {}, {});
       humanWhite = true; flip = false; gameOver = false; thinking = false;
       resetHistory();
       for (const k in pieceEls) { pieceEls[k].remove(); delete pieceEls[k]; }
@@ -1420,25 +1665,26 @@
       "<button class='btn" + (owned || !can ? " ghost" : "") + "' data-buy='" + kind + ":" + it.id + "'" + (owned ? " disabled" : "") + ">" +
       (owned ? "Owned" : "<span class='coin'></span>" + it.price) + "</button></div>";
   }
-  const RORD = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
   function renderShop(quiet) {
     const host = document.getElementById("shopBody");
     host.className = quiet === true ? "quiet" : "";
     const coins = Save.data().coins;
-    host.innerHTML = Save.boxes.map(bx => {
-      const found = V.list.filter(v => Save.has("piece", v.key)).length;
-      const inside = V.list.slice().sort((a, b) => RORD[a.rarity] - RORD[b.rarity]).map(v => "<span class='inx" + (Save.has("piece", v.key) ? " got" : "") + "' title='" + v.name + " (" + V.rarityName(v.rarity) + " " + V.typeName(v) + ")'>" + pieceIcon(v) + "</span>").join("");
+    const boxes = Save.boxes.map(bx => {
+      const list = P.LIST.filter(p => p.cat === bx.cat).sort((a, b) => P.RRANK[a.rarity] - P.RRANK[b.rarity]);
+      const found = list.filter(p => Save.has("pw", p.id)).length;
+      const inside = list.map(p => "<span class='inx" + (Save.has("pw", p.id) ? " got" : "") + "' title='" + p.name + " (" + P.RNAME(p.rarity) + " " + (p.kind === "active" ? "Active" : "Passive") + ")'>" + pieceIcon(p) + "</span>").join("");
       const left = Save.boxLeft(bx.id);
-      return "<div class='boxhero stagger'><div class='boxart'>" + crateSvg() + "</div><div class='boxmid'><h3>" + bx.name + "</h3><p>" + bx.blurb + "</p>" +
-        "<div class='inrow'>" + inside + "<span class='incount'>" + found + " of " + V.list.length + " found</span></div></div>" +
+      return "<div class='boxhero'><div class='boxart'>" + crateSvg() + "</div><div class='boxmid'><h3>" + bx.name + "</h3><p>" + bx.blurb + "</p>" +
+        "<div class='inrow'>" + inside + "</div><span class='incount'>" + found + " of " + list.length + " found</span></div>" +
         "<button class='btn" + (coins >= bx.price && left ? "" : " ghost") + "' data-box='" + bx.id + "'>" + (left ? "Open <span class='coin'></span>" + bx.price : "All found") + "</button></div>";
-    }).join("") +
+    }).join("");
+    host.innerHTML = "<div class='boxrow stagger'>" + boxes + "</div>" +
       "<h3 class='sub2'>Board themes</h3><div class='shopgrid stagger'>" + Save.themes.filter(t => t.price > 0).map((t, i) => shopCard("theme", t, i)).join("") + "</div>";
   }
   function rar(r) { return r.rarity ? V.rarityName(r.rarity) + ". " : ""; }
   function itemInfo(r) {
     if (r.kind === "theme") { const t = themeById(r.id); return { html: prevHtml(t, true), name: t.name + " board", rarity: r.rarity, sub: "New board unlocked. Equip it in Inventory." }; }
-    if (r.kind === "piece") { const v = V.byKey[r.id]; return { html: "<span class='pbig'>" + pieceIcon(v) + "</span>", art: ART[v.art ? "w" + v.art : GLYPH[v.baseT]] || "", name: v.name, rarity: r.rarity, type: V.typeName(v), flavor: v.flavor, sub: v.desc }; }
+    if (r.kind === "pw") { const p = P.BYID[r.id]; return { html: "<span class='pbig'>" + pieceIcon(p) + "</span>", art: ART["w" + p.piece] || "", name: p.name, rarity: r.rarity, type: p.kind === "active" ? "Active" : "Passive", flavor: p.quote, sub: p.desc }; }
     if (r.kind === "title") { const t = titleById(r.id); return { html: "<span class='chip big'>" + t.name + "</span>", name: t.name, rarity: r.rarity, sub: "New title unlocked. Equip it in Inventory." }; }
     return { html: "<span class='coin big'></span>", name: "+" + r.id + " coins", sub: "You own everything, so here is a refund." };
   }
@@ -1462,67 +1708,66 @@
     ICReveal.preload();
     ICReveal.play({ rarity: t.rarity || "common", type: t.type || "", color: RCOL[t.rarity] || RCOL.common, name: t.name, flavor: t.flavor || "", sub: t.sub || "", art: t.art || "", html: t.art ? "" : t.html, crate: crateSvg(), onClose: () => renderShop(true) });
   }
-  const SLOTS = [["p", "Pawn", "Pawns", "every pawn"], ["n", "Knight", "Knights", "both knights"], ["b", "Bishop", "Bishops", "both bishops"], ["r", "Rook", "Rooks", "both rooks"], ["q", "Queen", "Queens", "the queen"], ["k", "King", "Kings", "the king"]];
-  const STD = { p: "Moves forward one square. Captures diagonally.", n: "Jumps in an L shape.", b: "Slides any distance diagonally.", r: "Slides any distance in a straight line.", q: "Slides any distance in any direction.", k: "Moves one square in any direction." };
-  function shItem(slot, v) {
-    const row = SLOTS.find(x => x[0] === slot);
-    if (!v) return { slot, key: "", name: row[1], rar: "standard", color: "#5a6a5a", art: "w" + slot, desc: STD[slot], rep: "Standard piece", badge: "", type: "Piece" };
-    return { slot, key: v.key, name: v.name, rar: v.rarity, color: v.color, art: v.art ? "w" + v.art : GLYPH[v.baseT], desc: v.desc, rep: "Replaces " + row[3], badge: v.art ? "" : v.fen.toUpperCase(), type: V.typeName(v) };
+  const ROR = r => P.RRANK[r];
+  function gemsOf(list) { return list.length ? "<span class='gems'>" + list.map(gemHtml).join("") + "</span>" : ""; }
+  function disc(key, list, ring) {
+    return "<span class='shd' style='--vc:" + (ring || "#4d5a4d") + "'><img alt='' src='" + (ART["w" + key] || "") + "'>" + gemsOf(list) + "</span>";
   }
-  function shDisc(it) {
-    return "<span class='shd' style='--vc:" + it.color + "'><img alt='' src='" + (ART[it.art] || "") + "'>" + (it.badge ? "<i class='shbdg' style='background:" + it.color + "'>" + it.badge + "</i>" : "") + "</span>";
-  }
-  function shCard(it, eqKey, own, fresh) {
-    const on = eqKey === it.key;
-    return "<button class='shc" + (on ? " on" : "") + (own ? "" : " lock") + "'" + (own ? "" : " disabled") + " data-pc='" + it.slot + ":" + it.key + "'>" + (fresh ? "<i class='shstar'>*</i>" : "") + shDisc(it) +
-      "<span class='shn'>" + it.name + "</span><span class='shr'>" + it.rep + "</span>" +
-      "<span class='shq' style='color:" + (RCOL[it.rar] || "#b1b1b1") + "'>" + it.type + " &middot; " + (it.rar === "standard" ? "Standard" : V.rarityName(it.rar)) + "</span>" +
-      "<span class='sht'>" + (on ? "Equipped" : own ? "Tap to equip" : "Not found yet") + "</span></button>";
-  }
+  function rowList(d, key) { return d.eq.pw[key].filter(Boolean).map(id => P.BYID[id]); }
   function shBoard(d) {
-    const t = themeById(d.eq.theme), pc = d.eq.pcs || {}, back = ["r", "n", "b", "q", "k", "b", "n", "r"];
+    const t = themeById(d.eq.theme), back = ["r", "n", "b", "q", "k", "b", "n", "r"];
     const sq = (slot, f, rank) => {
-      const key = slot === "k" ? "" : pc[slot] || "", it = shItem(slot, key ? V.byKey[key] : null), dark = rank === 1 ? f % 2 === 0 : f % 2 === 1;
-      return "<div class='shs" + (dark ? " d" : "") + "'><img alt='' src='" + (ART[it.art] || "") + "'>" + (it.badge ? "<i class='shbdg' style='background:" + it.color + "'>" + it.badge + "</i>" : "") + "</div>";
+      const list = rowList(d, slot), dark = rank === 1 ? f % 2 === 0 : f % 2 === 1;
+      return "<div class='shs" + (dark ? " d" : "") + "'" + (list.length ? " style='--gc:" + RCOL[topRarity(list)] + "'" : "") + (list.length ? " data-glow='1'" : "") + "><img alt='' src='" + (ART["w" + slot] || "") + "'>" + gemsOf(list) + "</div>";
     };
     let h = "<div class='shb' style='--sl:" + t.light + ";--sd:" + t.dark + "'>";
     for (let f = 0; f < 8; f++) h += sq("p", f, 2);
     for (let f = 0; f < 8; f++) h += sq(back[f], f, 1);
     return h + "</div>";
   }
-  let invTab = "pieces", invSel = "p";
-  function shRow(it, eqKey, own, fresh) {
-    const on = eqKey === it.key;
-    return "<button class='shc2" + (on ? " on" : "") + (own ? "" : " lock") + "'" + (own ? "" : " disabled") + " data-pc='" + it.slot + ":" + it.key + "'>" + (fresh ? "<i class='shstar'>*</i>" : "") + shDisc(it) +
-      "<span class='shct'><span class='shn'>" + it.name + "</span><span class='shr'>" + it.rep + "</span><span class='shq' style='color:" + (RCOL[it.rar] || "#b1b1b1") + "'>" + it.type + " &middot; " +
-      (it.rar === "standard" ? "Standard" : V.rarityName(it.rar)) + " <i>" + (on ? "Equipped" : own ? "Tap to equip" : "Not found yet") + "</i></span></span></button>";
+  let invTab = "powers", invSel = "p", invSlot = 0;
+  function pwCard(p, d, fr) {
+    const own = Save.has("pw", p.id), row = d.eq.pw[p.piece], at = row.indexOf(p.id), c = RCOL[p.rarity];
+    let st = "Not found yet";
+    if (own) st = at === invSlot ? "Equipped in Slot " + (at + 1) : at >= 0 ? "In Slot " + (at + 1) + " &middot; tap to move" : "Tap to equip";
+    const uses = p.kind === "passive" ? (p.id === "hydra" ? "3 a game" : "Always on")
+      : p.uses + (p.uses === 1 ? " use" : " uses") + (p.cd ? " &middot; " + p.cd + " turn cooldown" : " &middot; no cooldown");
+    return "<button class='shc2" + (own && at === invSlot ? " on" : "") + (own ? "" : " lock") + "'" + (own ? "" : " disabled") + " data-pw='" + p.piece + ":" + p.id + "'>" +
+      (fr.indexOf(p.id) >= 0 ? "<i class='shstar'>*</i>" : "") + disc(p.piece, [p], c) +
+      "<span class='shct'><span class='shn'>" + p.name + "</span><span class='shr'>" + p.desc + "</span>" +
+      "<span class='shq' style='color:" + c + "'>" + (p.kind === "active" ? "Active" : "Passive") + " &middot; " + P.RNAME(p.rarity) + "</span>" +
+      "<span class='shu'>" + uses + "</span><span class='shq'><i>" + st + "</i></span></span></button>";
   }
   function renderInventory(quiet) {
     const host = document.getElementById("invBody");
     const d = Save.data();
     host.className = quiet === true ? "quiet" : "";
-    const pc = d.eq.pcs || {}, fr = Save.fresh("inv");
+    const fr = Save.fresh("inv");
     if (quiet !== true) {
-      invTab = "pieces";
-      const fs = SLOTS.find(r => V.list.some(v => v.base === r[0] && fr.indexOf(v.key) >= 0));
+      invTab = "powers";
+      const fs = P.PIECES.find(r => P.LIST.some(p => p.piece === r[0] && fr.indexOf(p.id) >= 0));
       invSel = fs ? fs[0] : "p";
+      invSlot = 0;
     }
-    const tabs = [["pieces", "Pieces"], ["boards", "Boards"], ["titles", "Titles"]].map(t =>
+    const tabs = [["powers", "Powers"], ["boards", "Boards"], ["titles", "Titles"]].map(t =>
       "<button class='invt" + (invTab === t[0] ? " on" : "") + "' data-tab='" + t[0] + "'>" + t[1] + "</button>").join("");
     let body = "";
-    if (invTab === "pieces") {
-      const slots = SLOTS.map(r => {
-        const key = r[0] === "k" ? "" : pc[r[0]] || "", it = shItem(r[0], key ? V.byKey[key] : null);
-        const nw = V.list.some(v => v.base === r[0] && fr.indexOf(v.key) >= 0);
-        return "<button class='invs" + (invSel === r[0] ? " on" : "") + "' data-slot='" + r[0] + "'>" + (nw ? "<i class='shstar'>*</i>" : "") + shDisc(it) + "<b>" + r[1] + "</b><span>" + it.name + "</span></button>";
+    if (invTab === "powers") {
+      const cards = P.PIECES.map(r => {
+        const list = rowList(d, r[0]), row = d.eq.pw[r[0]];
+        const nw = P.LIST.some(p => p.piece === r[0] && fr.indexOf(p.id) >= 0);
+        const two = row.map((id, i) => "<span><i style='--dc:" + (id ? RCOL[P.BYID[id].rarity] : "#3a4d3a") + "'></i>" + (id ? P.BYID[id].name : "Empty") + "</span>").join("");
+        return "<button class='invs" + (invSel === r[0] ? " on" : "") + "' data-slot='" + r[0] + "'>" + (nw ? "<i class='shstar'>*</i>" : "") +
+          disc(r[0], list, list.length ? RCOL[topRarity(list)] : "") + "<b>" + r[1] + "</b><span class='two'>" + two + "</span></button>";
       }).join("");
-      const r = SLOTS.find(x => x[0] === invSel);
-      const vs = V.list.filter(v => v.base === invSel);
-      const items = [shItem(invSel, null)].concat(vs.map(v => shItem(invSel, v)));
-      const found = 1 + vs.filter(v => Save.has("piece", v.key)).length;
-      const eqKey = invSel === "k" ? "" : pc[invSel] || "";
-      body = shBoard(d) + "<div class='invslots'>" + slots + "</div><h3 class='sub2'>" + r[2] + " <span class='cnt'>" + found + " of " + items.length + " found</span></h3><div class='shg2'>" +
-        items.map(it => shRow(it, eqKey, !it.key || Save.has("piece", it.key), fr.indexOf(it.key) >= 0)).join("") + "</div>";
+      const r = P.PIECES.find(x => x[0] === invSel), row = d.eq.pw[invSel];
+      const mine = P.LIST.filter(p => p.piece === invSel).sort((a, b) => ROR(a.rarity) - ROR(b.rarity));
+      const found = mine.filter(p => Save.has("pw", p.id)).length;
+      const pills = [0, 1].map(i => "<button class='pill" + (invSlot === i ? " on" : "") + "' data-invslot='" + i + "'>Slot " + (i + 1) + "<small>" + (row[i] ? P.BYID[row[i]].name : "Empty") + "</small></button>").join("");
+      const empty = "<button class='shc2 emptyc" + (row[invSlot] ? "" : " on") + "' data-pwclear='" + invSel + "'><span class='shd empt'><b>+</b></span><span class='shct'><span class='shn'>Empty slot</span><span class='shr'>Leave this slot with no power.</span>" +
+        "<span class='shq'><i>" + (row[invSlot] ? "Tap to empty Slot " + (invSlot + 1) : "Slot " + (invSlot + 1) + " is empty") + "</i></span></span></button>";
+      body = shBoard(d) + "<div class='invslots'>" + cards + "</div><h3 class='sub2'>" + r[1] + " powers <span class='cnt'>" + found + " of " + mine.length + " found</span></h3>" +
+        "<div class='pillrow'>" + pills + "</div><div class='shg2'>" + empty + mine.map(p => pwCard(p, d, fr)).join("") + "</div>";
     } else if (invTab === "boards") {
       const th = Save.themes.filter(t => Save.has("theme", t.id)), cur = themeById(d.eq.theme);
       body = "<div class='shopgrid stagger'>" + th.map((t, i) =>
@@ -1618,9 +1863,11 @@
     if (b.dataset.go) { go(b.dataset.go); return; }
     if (b.dataset.tab) { invTab = b.dataset.tab; renderInventory(true); return; }
     if (b.dataset.slot) { invSel = b.dataset.slot; renderInventory(true); return; }
-    if (b.dataset.pc) {
-      const pp = b.dataset.pc.split(":");
-      Save.equipPiece(pp[0], pp[1]);
+    if (b.dataset.invslot) { invSlot = +b.dataset.invslot; renderInventory(true); return; }
+    if (b.dataset.pwclear) { Save.equipPower(b.dataset.pwclear, invSlot, null); Sound.correct(); return; }
+    if (b.dataset.pw) {
+      const pp = b.dataset.pw.split(":");
+      Save.equipPower(pp[0], invSlot, pp[1]);
       Sound.correct();
       return;
     }
@@ -1632,6 +1879,28 @@
   });
   document.getElementById("onlineBody").addEventListener("click", e => {
     if (e.target.closest("#localBtn")) startLocal();
+  });
+  document.getElementById("chatForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const inp = document.getElementById("chatIn"), t = inp.value.trim();
+    if (!t) return;
+    const d = document.createElement("div");
+    d.className = "msg me";
+    const sm = document.createElement("small");
+    sm.textContent = "You";
+    d.appendChild(sm);
+    d.appendChild(document.createTextNode(t));
+    chatBox.appendChild(d);
+    chatBox.scrollTop = chatBox.scrollHeight;
+    inp.value = "";
+  });
+  const playScreen = document.getElementById("screenPlay");
+  playScreen.dataset.pane = "log";
+  document.getElementById("mtabs").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    document.querySelectorAll("#mtabs button").forEach(x => x.classList.toggle("on", x === b));
+    playScreen.dataset.pane = b.dataset.pane;
   });
   initWorker();
   SF.init();

@@ -92,14 +92,15 @@
       const r = JSON.parse(localStorage.getItem(KEY));
       if (r && typeof r === "object") {
         const f = fresh();
-        d = Object.assign(f, r);
-        d.stats = Object.assign(f.stats, r.stats || {});
+        d = Object.assign({}, f, r);
+        d.stats = Object.assign({}, f.stats, r.stats || {});
         if (d.stats.lad !== 2) { d.stats.lad = 2; d.stats.bots = {}; d.stats.best = -1; }
-        d.q = Object.assign(f.q, r.q || {});
-        d.w = Object.assign(f.w, r.w || {});
-        d.streak = Object.assign(f.streak, r.streak || {});
-        d.owned = Object.assign(f.owned, r.owned || {});
-        d.eq = Object.assign(f.eq, r.eq || {});
+        d.q = Object.assign({}, f.q, r.q || {});
+        d.w = Object.assign({}, f.w, r.w || {});
+        d.streak = Object.assign({}, f.streak, r.streak || {});
+        d.owned = Object.assign({}, f.owned, r.owned || {});
+        ["theme", "title", "piece"].forEach(k => { if (!Array.isArray(d.owned[k])) d.owned[k] = f.owned[k].slice(); });
+        d.eq = Object.assign({}, f.eq, r.eq || {});
       }
     } catch (e) {}
     roll();

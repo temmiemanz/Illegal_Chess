@@ -116,6 +116,12 @@
     return (g.wtm ? score : -score) + 10;
   }
 
+  function posHash(g) {
+    let h = g.wtm ? 2166136261 : 16777619;
+    for (let i = 0; i < 64; i++) h = Math.imul(h ^ (g.sq[i] + 16), 16777619);
+    return h ^ (g.ep + 1) ^ ((g.WK ? 1 : 0) | (g.WQ ? 2 : 0) | (g.BK ? 4 : 0) | (g.BQ ? 8 : 0)) << 8;
+  }
+
   class Bot {
     constructor(level) {
       this.level = level || 3;
@@ -140,7 +146,7 @@
       if (root.length === 0) return null;
       if (root.length === 1) return root[0];
       const cfg = this.cfg();
-      this.t0 = Date.now(); this.budget = cfg.ms; this.aborted = false;
+      this.t0 = Date.now(); this.budget = cfg.ms; this.aborted = false; this.path = [posHash(g)];
       this.history.fill(0);
       let scored = root.map(m => [m, 0]);
       scored = this.orderRoot(g, scored);
@@ -169,35 +175,47 @@
       if ((Date.now() - this.t0) > this.budget) { this.aborted = true; return 0; }
       if (depth <= 0) return this.quiescence(g, alpha, beta, ply);
       const moves = E.generateLegal(g);
-      if (moves.length === 0) return E.inCheck(g, g.wtm) ? -MATE + ply : 0;
+      const chk = E.inCheck(g, g.wtm);
+      if (moves.length === 0) return chk ? -MATE + ply : 0;
       if (g.half >= 100) return 0;
+      const key = posHash(g);
+      for (let i = this.path.length - 2; i >= 0; i -= 2) if (this.path[i] === key) return 0;
+      if (chk && ply < 20) depth++;
+      this.path.push(key);
       this.order(g, moves, ply);
       for (const m of moves) {
         g.make(m);
         const score = -this.negamax(g, depth - 1, -beta, -alpha, ply + 1);
         g.unmake();
-        if (this.aborted) return 0;
+        if (this.aborted) { this.path.pop(); return 0; }
         if (score >= beta) {
           if (g.sq[m.to] === 0 && m.flag !== E.FLAG.EnPassant) {
             this.killers[ply][1] = this.killers[ply][0];
             this.killers[ply][0] = m;
             this.history[m.from * 64 + m.to] += depth * depth;
           }
+          this.path.pop();
           return beta;
         }
         if (score > alpha) alpha = score;
       }
+      this.path.pop();
       return alpha;
     }
     quiescence(g, alpha, beta, ply) {
-      const stand = evaluate(g);
-      if (stand >= beta) return beta;
-      if (stand > alpha) alpha = stand;
-      if (ply >= MAXPLY - 1) return alpha;
+      if (ply >= MAXPLY - 1) return evaluate(g);
       const moves = E.generateLegal(g);
+      const chk = E.inCheck(g, g.wtm);
+      if (chk && moves.length === 0) return -MATE + ply;
+      let stand = -INF;
+      if (!chk) {
+        stand = evaluate(g);
+        if (stand >= beta) return beta;
+        if (stand > alpha) alpha = stand;
+      }
       const caps = [];
       for (const m of moves)
-        if (g.sq[m.to] !== 0 || m.flag === E.FLAG.EnPassant || m.flag === E.FLAG.Promotion) caps.push(m);
+        if (chk || g.sq[m.to] !== 0 || m.flag === E.FLAG.EnPassant || m.flag === E.FLAG.Promotion) caps.push(m);
       caps.sort((a, b) => this.mvv(g, b) - this.mvv(g, a));
       for (const m of caps) {
         g.make(m);

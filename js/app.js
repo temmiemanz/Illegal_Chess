@@ -277,7 +277,7 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=13");
+      worker = new Worker("js/worker.js?v=19");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId); };
     } catch (err) { worker = null; }
@@ -568,7 +568,14 @@
       if (r !== reqId) return;
       thinking = false;
       if (gameOver || !m) { liveStatus(); return; }
-      pushMove(E.mv(m.from, m.to, m.flag, m.promo));
+      const all = E.generateLegal(game);
+      let mm = all.find(x => x.from === m.from && x.to === m.to && x.flag === m.flag && x.promo === m.promo);
+      if (!mm) {
+        const bb = new window.ICBot.Bot(Math.max(1, ROSTER[botIndex][2]));
+        mm = bb.choose(game.clone()) || all[0];
+      }
+      if (!mm) { liveStatus(); return; }
+      pushMove(E.mv(mm.from, mm.to, mm.flag, mm.promo));
       selected = -1; legalSel = [];
       render();
       checkEnd();
@@ -1248,6 +1255,7 @@
     hintMove = null; teachBusy = false;
     if (st.fen) {
       game = new E.State().loadFen(st.fen);
+      varGame = !!game.hasVar;
       humanWhite = true; flip = false; gameOver = false; thinking = false;
       resetHistory();
       for (const k in pieceEls) { pieceEls[k].remove(); delete pieceEls[k]; }

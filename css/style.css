@@ -830,3 +830,26 @@ body { height: auto; }
   .invs { flex: 0 0 calc(33.3% - 7px); width: auto; padding: 10px 4px; }
   .shc2 { flex: 0 0 100%; }
 }
+@media (min-width: 821px) {
+  #invBody .shb { --sq: clamp(72px, 7.4vw, 108px); border-radius: 14px; }
+  #invBody .invtabs { margin-bottom: 26px; gap: 12px; }
+  #invBody .invt { font-size: 19px; padding: 12px 28px; }
+  #invBody .invslots { gap: 12px; margin: 28px auto 30px; max-width: 1000px; flex-wrap: nowrap; }
+  #invBody .invs { flex: 1 1 0; min-width: 0; width: auto; padding: 18px 8px 16px; gap: 6px; border-radius: 18px; }
+  #invBody .invs .shd { width: 84px; height: 84px; }
+  #invBody .invs .shd img { width: 60px; height: 60px; }
+  #invBody .invs .shd .shbdg { width: 26px; height: 26px; font-size: 15px; line-height: 26px; }
+  #invBody .invs b { font-size: 20px; }
+  #invBody .invs span.shd + b + span, #invBody .invs > span:last-child { font-size: 15px; }
+  #invBody .sub2 { font-size: 28px; margin-top: 8px; }
+  #invBody .shg2 { gap: 18px; max-width: 1240px; margin: 0 auto; }
+  #invBody .shc2 { flex: 0 1 380px; padding: 20px 22px; gap: 20px; border-radius: 18px; }
+  #invBody .shc2 .shd { width: 100px; height: 100px; }
+  #invBody .shc2 .shd img { width: 72px; height: 72px; }
+  #invBody .shc2 .shd .shbdg { width: 28px; height: 28px; font-size: 16px; line-height: 28px; }
+  #invBody .shc2 .shn { font-size: 26px; }
+  #invBody .shc2 .shr { font-size: 17px; }
+  #invBody .shc2 .shq { font-size: 17px; }
+  #invBody .shc2 .shq i { font-size: 15px; }
+  #invBody .shopgrid { max-width: 1100px; margin: 0 auto; }
+}

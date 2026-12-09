@@ -674,24 +674,55 @@ select {
 .pbig .pi i { width: 24px; height: 24px; right: -6px; top: -6px; font: 800 13px/24px sans-serif; }
 .item.pcs .pd { color: var(--sub); font-size: 13px; line-height: 1.4; }
 .rar { font-size: 12px; font-weight: 700; text-transform: capitalize; padding: 3px 10px; border-radius: 99px; background: var(--panel2); color: var(--sub); }
-.rar.rare { color: var(--mint); }
-.rar.epic { color: #e58a9b; }
 .sub2 .cnt { color: var(--sub); font-size: 14px; font-weight: 500; margin-left: 8px; }
 
-.crate .clid { transition: transform .2s ease; transform-box: fill-box; transform-origin: 20% 100%; }
-.boxhero:hover .crate .clid { transform: translate(3px, -5px) rotate(3deg); }
-.cscene { position: relative; width: 240px; height: 240px; margin: 0 auto 6px; }
-.cscene .crate { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.cscene .cpc { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); opacity: 0; display: grid; place-items: center; }
-.cscene .cpc .pbig { height: auto; }
-.cscene .crate .cbody { transform-box: fill-box; transform-origin: 50% 100%; }
-.cscene.go .crate .cbody { animation: cshake .8s ease-in-out; }
-.cscene.go .crate .clid { animation: clidgo .6s ease-in .85s both; }
-.cscene.go .cpc { animation: cpcrise .8s cubic-bezier(.2,.8,.3,1) 1.2s both; }
-.cscene .csp { position: absolute; left: 50%; top: 40%; width: 10px; height: 10px; margin: -5px 0 0 -5px; opacity: 0; }
-.cscene .csp:nth-of-type(even) { transform: rotate(45deg); }
-.cscene.go .csp { animation: cspark .7s ease-out 1.3s both; }
-@keyframes cshake { 0%,100% { transform: translate(0,0) rotate(0); } 12% { transform: translate(-4px,0) rotate(-3deg); } 28% { transform: translate(5px,0) rotate(3deg); } 44% { transform: translate(-4px,0) rotate(-2deg); } 60% { transform: translate(3px,0) rotate(2deg); } 78% { transform: translate(-2px,0) rotate(-1deg); } }
-@keyframes clidgo { 0% { transform: translate(0,0) rotate(0); } 100% { transform: translate(86px,-30px) rotate(26deg); } }
-@keyframes cpcrise { 0% { opacity: 0; transform: translate(-50%, 30px) scale(.6); } 30% { opacity: 1; } 100% { opacity: 1; transform: translate(-50%, -58px) scale(1.1); } }
-@keyframes cspark { 0% { opacity: 1; transform: translate(0,0) scale(1); } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.3) rotate(120deg); } }
+.boxart .crate .cr { transition: transform .2s ease; transform-box: fill-box; transform-origin: 50% 100%; }
+.boxhero:hover .boxart .crate .cr { transform: rotate(-2.5deg); }
+.boxhero { gap: 30px; padding: 26px 32px; background: var(--panel); }
+.boxart { width: 132px; height: 132px; }
+.boxmid { flex: 1; min-width: 0; }
+.boxmid h3 { font-size: 24px; margin-bottom: 4px; }
+.boxmid p { color: var(--sub); font-size: 16px; margin-bottom: 16px; }
+.inrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.inx { position: relative; display: block; opacity: .38; }
+.inx.got { opacity: 1; }
+.inx .pi { width: 38px; height: 38px; }
+.inx .pi img { width: 27px; height: 27px; }
+.inx .pi i { width: 12px; height: 12px; right: -3px; top: -3px; font-size: 8px; line-height: 12px; }
+.inx > i { position: absolute; left: 50%; bottom: -8px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--rc); }
+.incount { color: var(--sub); font-size: 14px; margin-left: 8px; }
+.boxhero .btn { min-width: 150px; }
+.rar { color: var(--rc, var(--sub)); background: color-mix(in srgb, var(--rc, #888) 16%, var(--panel2)); }
+@media (max-width: 820px) {
+  .boxhero { flex-direction: column; text-align: center; }
+  .inrow { justify-content: center; }
+}
+.rv { position: fixed; inset: 0; z-index: 300; background: #0d150d; overflow: hidden; color: var(--ink); }
+.rvfx { position: absolute; inset: 0; z-index: 1; }
+.rvfx canvas { display: block; width: 100%; height: 100%; }
+.rvcam { position: absolute; inset: 0; z-index: 2; }
+.rvg { position: absolute; inset: 0; }
+.rvcw { position: absolute; left: 50%; top: 50%; width: min(360px, 70vw); aspect-ratio: 1 / 1; margin: calc(min(360px, 70vw) / -2) 0 0 calc(min(360px, 70vw) / -2); }
+.rvcw svg { width: 100%; height: 100%; display: block; overflow: visible; position: absolute; inset: 0; }
+.rvcr { position: absolute; inset: 0; transform-origin: 0 0; }
+.rvshd { position: absolute; left: 50%; bottom: 7%; width: 70%; height: 6%; margin-left: -35%; border-radius: 50%; background: #000; opacity: .35; }
+.rvleak { position: absolute; inset: 0; opacity: 0; mix-blend-mode: screen; pointer-events: none; }
+.rvdust { position: absolute; border-radius: 50%; background: #b9a283; opacity: 0; pointer-events: none; }
+.rvov { position: absolute; inset: 0; background: #f2fbef; opacity: 0; z-index: 30; pointer-events: none; }
+.rvsc { position: absolute; inset: 0; z-index: 3; }
+.rvhit { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.rvbox { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; }
+.rvlab { font-weight: 800; color: var(--rc); opacity: 0; margin-bottom: 18px; }
+.rvpw { position: relative; display: grid; place-items: center; margin: 0 0 16px; }
+.rvdisc { position: absolute; width: 125%; height: 125%; border-radius: 50%; background: var(--rc); opacity: 0; }
+.rvimg { position: relative; display: block; opacity: 0; object-fit: contain; }
+.rvnm { font-weight: 900; line-height: 1.05; opacity: 0; }
+.rvds { color: var(--sub); font-size: 19px; line-height: 1.5; max-width: 520px; margin-top: 12px; opacity: 0; }
+.rvds p + p { margin-top: 8px; }
+.rvds .fv { color: var(--ink); }
+.rvok { margin-top: 16px; width: 220px; opacity: 0; }
+.rvbar { position: absolute; left: 0; right: 0; height: 9vh; background: #000; z-index: 25; transition: transform .5s ease-out; }
+.rvbar.t { top: 0; transform: translateY(-100%); }
+.rvbar.b { bottom: 0; transform: translateY(100%); }
+.rvbar.in { transform: none; }
+.rvx { position: absolute; top: 18px; right: 20px; background: none; border: 1px solid var(--line); color: var(--sub); border-radius: 8px; padding: 8px 14px; font-size: 15px; cursor: pointer; z-index: 60; font-family: inherit; }

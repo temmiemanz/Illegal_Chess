@@ -4,6 +4,7 @@
   const OF = E.OF, FILE = E.FILE, RANK = E.RANK, ABS = E.ABS;
 
   const V = window.ICVariants, C = window.ICContent;
+  const RCOL = { common: "#b1b1b1", uncommon: "#60aa3a", rare: "#4da7e5", epic: "#b259d3", legendary: "#d37841" };
   const ROSTER = C.BOTS.map(b => [b.name, b.rating, b.level]);
   const BOT_ART = C.BOTS.map(b => b.art);
   function baseT(t) { return t > 6 ? V.byId[t].baseT : t; }
@@ -121,6 +122,31 @@
       },
       move(mine) { if (!playFile(mine === false ? "move-opponent" : "move-self") && !playFile("move-self")) wood(0, 0.5, 250); },
       illegal() { if (!playFile("illegal")) wood(0, 0.25, 130); },
+      thud(v) {
+        const c = get(); if (!c || muted) return;
+        const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+        o.type = "sine";
+        o.frequency.setValueAtTime(130, t);
+        o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
+        g.gain.setValueAtTime(v || 0.5, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.22);
+        wood(0, (v || 0.5) * 0.5, 170);
+      },
+      boom() {
+        const c = get(); if (!c || muted) return;
+        const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+        o.type = "sine";
+        o.frequency.setValueAtTime(110, t);
+        o.frequency.exponentialRampToValueAtTime(30, t + 0.5);
+        g.gain.setValueAtTime(0.9, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.62);
+        const n = c.createBufferSource(), ng = c.createGain();
+        n.buffer = noiseBuf(c, 0.35, 2.5);
+        ng.gain.value = 0.35;
+        n.connect(ng); ng.connect(c.destination); n.start(t);
+      },
       click() { if (!playFile("click", 0.6)) wood(0, 0.14, 520); },
       notify() { if (!playFile("notify")) { tone(0, 880, 0.12, 0.08, "sine"); tone(0.1, 1175, 0.2, 0.08, "sine"); } },
       correct() { if (!playFile("correct")) { tone(0, 660, 0.12, 0.1, "sine"); tone(0.1, 880, 0.22, 0.1, "sine"); } },
@@ -1331,54 +1357,44 @@
     const host = document.getElementById("shopBody");
     host.className = quiet === true ? "quiet" : "";
     const coins = Save.data().coins;
-    host.innerHTML = Save.boxes.map(bx =>
-      "<div class='boxhero stagger'><div class='boxart'>" + crateSvg() + "</div><div class='boxtxt'><h3>" + bx.name + "</h3><p>" + bx.blurb + "</p></div>" +
-      "<button class='btn" + (coins >= bx.price ? "" : " ghost") + "' data-box='" + bx.id + "'>Open <span class='coin'></span>" + bx.price + "</button></div>").join("") +
+    host.innerHTML = Save.boxes.map(bx => {
+      const found = V.list.filter(v => Save.has("piece", v.key)).length;
+      const inside = V.list.map(v => "<span class='inx" + (Save.has("piece", v.key) ? " got" : "") + "' title='" + v.name + "' style='--rc:" + RCOL[v.rarity] + "'>" + pieceIcon(v) + "<i></i></span>").join("");
+      const left = Save.boxLeft(bx.id);
+      return "<div class='boxhero stagger'><div class='boxart'>" + crateSvg() + "</div><div class='boxmid'><h3>" + bx.name + "</h3><p>" + bx.blurb + "</p>" +
+        "<div class='inrow'>" + inside + "<span class='incount'>" + found + " of " + V.list.length + " found</span></div></div>" +
+        "<button class='btn" + (coins >= bx.price && left ? "" : " ghost") + "' data-box='" + bx.id + "'>" + (left ? "Open <span class='coin'></span>" + bx.price : "All found") + "</button></div>";
+    }).join("") +
       "<h3 class='sub2'>Board themes</h3><div class='shopgrid stagger'>" + Save.themes.filter(t => t.price > 0).map((t, i) => shopCard("theme", t, i)).join("") + "</div>" +
       "<h3 class='sub2'>Titles</h3><div class='shopgrid stagger'>" + Save.titles.map((t, i) => shopCard("title", t, i)).join("") + "</div>";
   }
   function rar(r) { return r.rarity ? r.rarity[0].toUpperCase() + r.rarity.slice(1) + ". " : ""; }
   function itemInfo(r) {
-    if (r.kind === "theme") { const t = themeById(r.id); return { html: prevHtml(t, true), name: t.name + " board", sub: rar(r) + "New board unlocked. Equip it in Inventory." }; }
-    if (r.kind === "piece") { const v = V.byKey[r.id]; return { html: "<span class='pbig'>" + pieceIcon(v) + "</span>", name: v.name, sub: rar(r) + v.desc }; }
-    if (r.kind === "title") { const t = titleById(r.id); return { html: "<span class='chip big'>" + t.name + "</span>", name: t.name, sub: rar(r) + "New title unlocked. Equip it in Inventory." }; }
+    if (r.kind === "theme") { const t = themeById(r.id); return { html: prevHtml(t, true), name: t.name + " board", rarity: r.rarity, sub: "New board unlocked. Equip it in Inventory." }; }
+    if (r.kind === "piece") { const v = V.byKey[r.id]; return { html: "<span class='pbig'>" + pieceIcon(v) + "</span>", art: ART[v.art ? "w" + v.art : GLYPH[v.baseT]] || "", name: v.name, rarity: r.rarity, flavor: v.flavor, sub: v.desc }; }
+    if (r.kind === "title") { const t = titleById(r.id); return { html: "<span class='chip big'>" + t.name + "</span>", name: t.name, rarity: r.rarity, sub: "New title unlocked. Equip it in Inventory." }; }
     return { html: "<span class='coin big'></span>", name: "+" + r.id + " coins", sub: "You own everything, so here is a refund." };
   }
   function crateSvg() {
-    return "<svg class='crate' viewBox='0 0 200 200'><g class='cbody'>" +
-      "<rect x='40' y='100' width='120' height='10' fill='#2a1a0e'/>" +
-      "<rect x='36' y='104' width='128' height='68' rx='3' fill='#8a5c38'/>" +
-      "<rect x='36' y='126' width='128' height='3' fill='#5e3d24'/><rect x='36' y='148' width='128' height='3' fill='#5e3d24'/>" +
-      "<rect x='36' y='104' width='14' height='68' fill='#6e4629'/><rect x='150' y='104' width='14' height='68' fill='#6e4629'/>" +
-      "<path d='M50 108 150 168 150 172 138 172 50 120Z' fill='#6e4629'/>" +
-      "<rect x='36' y='168' width='128' height='4' rx='2' fill='#3f2816'/>" +
-      "<circle cx='43' cy='114' r='2.5' fill='#2a1a0e'/><circle cx='157' cy='114' r='2.5' fill='#2a1a0e'/><circle cx='43' cy='160' r='2.5' fill='#2a1a0e'/><circle cx='157' cy='160' r='2.5' fill='#2a1a0e'/>" +
-      "<g class='clid'><rect x='30' y='86' width='140' height='20' rx='3' fill='#a06b42'/><rect x='30' y='86' width='140' height='5' rx='2' fill='#b98255'/><rect x='30' y='95' width='140' height='2' fill='#7a4f2e'/>" +
-      "<circle cx='38' cy='97' r='2.5' fill='#2a1a0e'/><circle cx='162' cy='97' r='2.5' fill='#2a1a0e'/></g></g></svg>";
-  }
-  function crateScene(inner) {
-    const cols = ["#a4e86a", "#5fd6a8", "#ff9d6c", "#eef3ea", "#a06b42", "#b48ce8"];
-    const dirs = [[-80, -80], [0, -100], [80, -80], [100, -10], [-100, -10], [70, 30], [-70, 30], [30, -110]];
-    return "<div class='cscene go'><div class='cpc'>" + inner + "</div>" + crateSvg() +
-      dirs.map((d, i) => "<i class='csp' style='--x:" + d[0] + "px;--y:" + d[1] + "px;background:" + cols[i % cols.length] + "'></i>").join("") + "</div>";
+    const o = "#3b2616", bar1 = "55,60 67,60 145,138 145,150 133,150 55,72", bar2 = "145,60 133,60 55,138 55,150 67,150 145,72";
+    return "<svg class='crate' viewBox='0 0 200 200'><g class='cr'><ellipse cx='100' cy='180' rx='66' ry='5' fill='#000' opacity='.3'/>" +
+      "<g stroke='" + o + "' stroke-width='3.5' stroke-linejoin='round'><rect x='35' y='40' width='130' height='130' rx='4' fill='#b07a4e'/>" +
+      "<rect x='55' y='60' width='90' height='90' fill='#1f130a'/><g class='panel'><rect x='55' y='60' width='90' height='90' fill='#8e5d38'/>" +
+      "<path d='M77.5 60V150M100 60V150M122.5 60V150' stroke-width='2.5' fill='none'/>" +
+      "<polygon points='" + bar1 + "' fill='#b07a4e'/><polygon points='" + bar2 + "' fill='#b07a4e'/>" +
+      "<polygon points='" + bar1 + "' fill='#b07a4e' stroke='none'/><polygon points='" + bar2 + "' fill='#b07a4e' stroke='none'/></g></g>" +
+      "<g fill='" + o + "'><circle cx='45' cy='50' r='3'/><circle cx='155' cy='50' r='3'/><circle cx='45' cy='160' r='3'/><circle cx='155' cy='160' r='3'/></g></g></svg>";
   }
   function openBox(id) {
+    if (document.getElementById("rv")) return;
     const box = Save.boxes.find(x => x.id === id);
     if (Save.boxLeft(id) === 0) { Sound.incorrect(); Fx.toast("You already own everything in this box"); return; }
     if (Save.data().coins < box.price) { Sound.incorrect(); Fx.toast("You need " + box.price + " coins"); return; }
     const res = Save.openBox(id);
     const t = itemInfo(res);
-    overlay.innerHTML = "<div class='modal boxm'>" + crateScene(t.html) + "<h3>Opening</h3><p>&nbsp;</p></div>";
-    openOverlay();
-    Sound.notify();
-    setTimeout(() => {
-      overlay.innerHTML = "<div class='modal boxm'><div class='reveal'>" + t.html + "</div><h3>" + t.name + "</h3><p>" + t.sub + "</p><button class='btn' id='boxOk'>Nice</button></div>";
-      Sound.achievement();
-      Fx.confetti(window.innerWidth / 2, window.innerHeight / 2, 120);
-      document.getElementById("boxOk").onclick = () => { hideOverlay(); renderShop(true); };
-    }, 2500);
+    ICReveal.preload();
+    ICReveal.play({ rarity: t.rarity || "common", color: RCOL[t.rarity] || RCOL.common, name: t.name, flavor: t.flavor || "", sub: t.sub || "", art: t.art || "", html: t.art ? "" : t.html, crate: crateSvg(), onClose: () => renderShop(true) });
   }
-
   function renderInventory(quiet) {
     const host = document.getElementById("invBody");
     const d = Save.data();
@@ -1396,7 +1412,7 @@
         "<div class='item empty'><span class='chip'>No titles yet</span><button class='btn' data-go='shop'>Visit the Shop</button></div>") + "</div>" +
       "<h3 class='sub2'>Special pieces <span class='cnt'>" + V.list.filter(v => Save.has("piece", v.key)).length + " of " + V.list.length + "</span></h3><div class='shopgrid stagger'>" + V.list.map((v, i) =>
         Save.has("piece", v.key)
-          ? "<div class='item pcs' style='--i:" + i + ";--vc:" + v.color + "'><span class='pbig'>" + pieceIcon(v) + "</span><b>" + v.name + "</b><span class='rar " + v.rarity + "'>" + v.rarity + "</span><span class='pd'>" + v.desc + "</span></div>"
+          ? "<div class='item pcs' style='--i:" + i + ";--vc:" + v.color + "'><span class='pbig'>" + pieceIcon(v) + "</span><b>" + v.name + "</b><span class='rar' style='--rc:" + RCOL[v.rarity] + "'>" + v.rarity + "</span><span class='pd'>" + v.desc + "</span></div>"
           : "<div class='item lock' style='--i:" + i + "'><span class='qm'>?</span><b>Not found yet</b><span class='lk'>Open a Basic Box</span></div>").join("") + "</div>";
   }
 

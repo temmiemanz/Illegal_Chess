@@ -4,7 +4,8 @@
   const LIST = [
     {
       rarity: "common", key: "slant", id: 7, name: "Slant", fen: "s", san: "S", base: "p", art: "s", value: 110, color: "#6fbf4a", pawn: true, promo: true,
-      desc: "Steps one square diagonally forward. Captures one square straight ahead.",
+      flavor: "A pawn who isn't quite straight...",
+      desc: "Replaces every pawn on your side. Moves one square diagonally forward, either direction. Captures the piece directly in front of it.",
       move: [[-1, 1], [1, 1]], capt: [[0, 1]]
     },
     {

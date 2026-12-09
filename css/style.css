@@ -396,12 +396,8 @@ select {
 .boxtxt h3 { font-size: 22px; margin-bottom: 4px; }
 .boxtxt p { color: var(--sub); }
 .boxhero .btn { width: auto; min-width: 170px; margin: 0; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.boxart { width: 84px; height: 84px; position: relative; flex: none; animation: bob 2.4s ease-in-out infinite; }
-.boxart i { position: absolute; inset: 14px 6px 0 6px; border-radius: 10px; background: linear-gradient(160deg, #7fb04a, #4a6d28); box-shadow: inset 0 0 0 3px #36501d; }
-.boxart i::before { content: ""; position: absolute; left: -6px; right: -6px; top: -12px; height: 22px; border-radius: 8px; background: linear-gradient(160deg, #94c75a, #5a8032); box-shadow: inset 0 0 0 3px #36501d; }
-.boxart i::after { content: ""; position: absolute; left: 50%; top: -12px; bottom: 0; width: 14px; margin-left: -7px; background: #eaecd0; opacity: .9; }
-.boxart.big { width: 130px; height: 130px; margin: 0 auto 14px; animation: none; }
-.boxart.big.shaking { animation: boxshake .5s linear infinite; }
+.boxart { width: 128px; height: 128px; position: relative; flex: none; animation: bob 2.4s ease-in-out infinite; }
+.boxart svg { width: 100%; height: 100%; display: block; overflow: visible; }
 @keyframes bob { 50% { transform: translateY(-6px); } }
 @keyframes boxshake { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-9deg) scale(1.04); } 60% { transform: rotate(9deg) scale(1.08); } }
 .boxm { width: 360px; }
@@ -681,3 +677,21 @@ select {
 .rar.rare { color: var(--mint); }
 .rar.epic { color: #e58a9b; }
 .sub2 .cnt { color: var(--sub); font-size: 14px; font-weight: 500; margin-left: 8px; }
+
+.crate .clid { transition: transform .2s ease; transform-box: fill-box; transform-origin: 20% 100%; }
+.boxhero:hover .crate .clid { transform: translate(3px, -5px) rotate(3deg); }
+.cscene { position: relative; width: 240px; height: 240px; margin: 0 auto 6px; }
+.cscene .crate { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.cscene .cpc { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); opacity: 0; display: grid; place-items: center; }
+.cscene .cpc .pbig { height: auto; }
+.cscene .crate .cbody { transform-box: fill-box; transform-origin: 50% 100%; }
+.cscene.go .crate .cbody { animation: cshake .8s ease-in-out; }
+.cscene.go .crate .clid { animation: clidgo .6s ease-in .85s both; }
+.cscene.go .cpc { animation: cpcrise .8s cubic-bezier(.2,.8,.3,1) 1.2s both; }
+.cscene .csp { position: absolute; left: 50%; top: 40%; width: 10px; height: 10px; margin: -5px 0 0 -5px; opacity: 0; }
+.cscene .csp:nth-of-type(even) { transform: rotate(45deg); }
+.cscene.go .csp { animation: cspark .7s ease-out 1.3s both; }
+@keyframes cshake { 0%,100% { transform: translate(0,0) rotate(0); } 12% { transform: translate(-4px,0) rotate(-3deg); } 28% { transform: translate(5px,0) rotate(3deg); } 44% { transform: translate(-4px,0) rotate(-2deg); } 60% { transform: translate(3px,0) rotate(2deg); } 78% { transform: translate(-2px,0) rotate(-1deg); } }
+@keyframes clidgo { 0% { transform: translate(0,0) rotate(0); } 100% { transform: translate(86px,-30px) rotate(26deg); } }
+@keyframes cpcrise { 0% { opacity: 0; transform: translate(-50%, 30px) scale(.6); } 30% { opacity: 1; } 100% { opacity: 1; transform: translate(-50%, -58px) scale(1.1); } }
+@keyframes cspark { 0% { opacity: 1; transform: translate(0,0) scale(1); } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.3) rotate(120deg); } }

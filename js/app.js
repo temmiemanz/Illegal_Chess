@@ -1332,7 +1332,7 @@
     host.className = quiet === true ? "quiet" : "";
     const coins = Save.data().coins;
     host.innerHTML = Save.boxes.map(bx =>
-      "<div class='boxhero stagger'><div class='boxart'><i></i></div><div class='boxtxt'><h3>" + bx.name + "</h3><p>" + bx.blurb + "</p></div>" +
+      "<div class='boxhero stagger'><div class='boxart'>" + crateSvg() + "</div><div class='boxtxt'><h3>" + bx.name + "</h3><p>" + bx.blurb + "</p></div>" +
       "<button class='btn" + (coins >= bx.price ? "" : " ghost") + "' data-box='" + bx.id + "'>Open <span class='coin'></span>" + bx.price + "</button></div>").join("") +
       "<h3 class='sub2'>Board themes</h3><div class='shopgrid stagger'>" + Save.themes.filter(t => t.price > 0).map((t, i) => shopCard("theme", t, i)).join("") + "</div>" +
       "<h3 class='sub2'>Titles</h3><div class='shopgrid stagger'>" + Save.titles.map((t, i) => shopCard("title", t, i)).join("") + "</div>";
@@ -1344,21 +1344,39 @@
     if (r.kind === "title") { const t = titleById(r.id); return { html: "<span class='chip big'>" + t.name + "</span>", name: t.name, sub: rar(r) + "New title unlocked. Equip it in Inventory." }; }
     return { html: "<span class='coin big'></span>", name: "+" + r.id + " coins", sub: "You own everything, so here is a refund." };
   }
+  function crateSvg() {
+    return "<svg class='crate' viewBox='0 0 200 200'><g class='cbody'>" +
+      "<rect x='40' y='100' width='120' height='10' fill='#2a1a0e'/>" +
+      "<rect x='36' y='104' width='128' height='68' rx='3' fill='#8a5c38'/>" +
+      "<rect x='36' y='126' width='128' height='3' fill='#5e3d24'/><rect x='36' y='148' width='128' height='3' fill='#5e3d24'/>" +
+      "<rect x='36' y='104' width='14' height='68' fill='#6e4629'/><rect x='150' y='104' width='14' height='68' fill='#6e4629'/>" +
+      "<path d='M50 108 150 168 150 172 138 172 50 120Z' fill='#6e4629'/>" +
+      "<rect x='36' y='168' width='128' height='4' rx='2' fill='#3f2816'/>" +
+      "<circle cx='43' cy='114' r='2.5' fill='#2a1a0e'/><circle cx='157' cy='114' r='2.5' fill='#2a1a0e'/><circle cx='43' cy='160' r='2.5' fill='#2a1a0e'/><circle cx='157' cy='160' r='2.5' fill='#2a1a0e'/>" +
+      "<g class='clid'><rect x='30' y='86' width='140' height='20' rx='3' fill='#a06b42'/><rect x='30' y='86' width='140' height='5' rx='2' fill='#b98255'/><rect x='30' y='95' width='140' height='2' fill='#7a4f2e'/>" +
+      "<circle cx='38' cy='97' r='2.5' fill='#2a1a0e'/><circle cx='162' cy='97' r='2.5' fill='#2a1a0e'/></g></g></svg>";
+  }
+  function crateScene(inner) {
+    const cols = ["#a4e86a", "#5fd6a8", "#ff9d6c", "#eef3ea", "#a06b42", "#b48ce8"];
+    const dirs = [[-80, -80], [0, -100], [80, -80], [100, -10], [-100, -10], [70, 30], [-70, 30], [30, -110]];
+    return "<div class='cscene go'><div class='cpc'>" + inner + "</div>" + crateSvg() +
+      dirs.map((d, i) => "<i class='csp' style='--x:" + d[0] + "px;--y:" + d[1] + "px;background:" + cols[i % cols.length] + "'></i>").join("") + "</div>";
+  }
   function openBox(id) {
     const box = Save.boxes.find(x => x.id === id);
     if (Save.boxLeft(id) === 0) { Sound.incorrect(); Fx.toast("You already own everything in this box"); return; }
     if (Save.data().coins < box.price) { Sound.incorrect(); Fx.toast("You need " + box.price + " coins"); return; }
     const res = Save.openBox(id);
-    overlay.innerHTML = "<div class='modal boxm'><div class='boxart big shaking'><i></i></div><h3>Opening</h3><p>&nbsp;</p></div>";
+    const t = itemInfo(res);
+    overlay.innerHTML = "<div class='modal boxm'>" + crateScene(t.html) + "<h3>Opening</h3><p>&nbsp;</p></div>";
     openOverlay();
     Sound.notify();
     setTimeout(() => {
-      const t = itemInfo(res);
       overlay.innerHTML = "<div class='modal boxm'><div class='reveal'>" + t.html + "</div><h3>" + t.name + "</h3><p>" + t.sub + "</p><button class='btn' id='boxOk'>Nice</button></div>";
       Sound.achievement();
       Fx.confetti(window.innerWidth / 2, window.innerHeight / 2, 120);
       document.getElementById("boxOk").onclick = () => { hideOverlay(); renderShop(true); };
-    }, 1300);
+    }, 2500);
   }
 
   function renderInventory(quiet) {

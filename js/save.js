@@ -68,7 +68,8 @@
       streak: { last: "", n: 0 },
       ach: {},
       owned: { theme: ["green"], title: [], piece: [] },
-      eq: { theme: "green", title: "" }
+      eq: { theme: "green", title: "", pcs: {} },
+      fresh: { learn: [], inv: [] }
     };
   }
   let d = fresh();
@@ -101,6 +102,9 @@
         d.owned = Object.assign({}, f.owned, r.owned || {});
         ["theme", "title", "piece"].forEach(k => { if (!Array.isArray(d.owned[k])) d.owned[k] = f.owned[k].slice(); });
         d.eq = Object.assign({}, f.eq, r.eq || {});
+        if (!d.eq.pcs || typeof d.eq.pcs !== "object") d.eq.pcs = {};
+        d.fresh = Object.assign({}, f.fresh, r.fresh || {});
+        ["learn", "inv"].forEach(k => { if (!Array.isArray(d.fresh[k])) d.fresh[k] = []; });
       }
     } catch (e) {}
     roll();
@@ -213,6 +217,7 @@
         let hit = pool[pool.length - 1];
         for (const p of pool) { r -= p.w; if (r <= 0) { hit = p; break; } }
         d.owned[hit.kind].push(hit.id);
+        if (hit.kind === "piece") { d.fresh.learn.push(hit.id); d.fresh.inv.push(hit.id); }
         res = { kind: hit.kind, id: hit.id, rarity: hit.rarity };
       }
       persist();
@@ -229,9 +234,21 @@
       const i = d.owned[kind].indexOf(id);
       if (i < 0 || (kind === "theme" && id === "green")) return;
       d.owned[kind].splice(i, 1);
+      if (kind === "piece") { for (const sl in d.eq.pcs) if (d.eq.pcs[sl] === id) delete d.eq.pcs[sl]; d.fresh.learn = d.fresh.learn.filter(x => x !== id); d.fresh.inv = d.fresh.inv.filter(x => x !== id); }
       if (d.eq[kind] === id) d.eq[kind] = kind === "theme" ? "green" : "";
       persist();
     },
+    equipPiece(slot, key) {
+      if (key && !has("piece", key)) return;
+      const v = key ? root.ICVariants.byKey[key] : null;
+      if (key && (!v || v.base !== slot)) return;
+      if (key) d.eq.pcs[slot] = key; else delete d.eq.pcs[slot];
+      d.fresh.inv = d.fresh.inv.filter(x => x !== key);
+      persist();
+    },
+    pieceEq() { return d.eq.pcs; },
+    fresh(k) { return d.fresh[k].slice(); },
+    clearFresh(k) { if (d.fresh[k].length) { d.fresh[k] = []; persist(); } },
     equip(kind, id) {
       if (kind === "title" && id === "") d.eq.title = "";
       else if (has(kind, id)) d.eq[kind] = id;

@@ -21,7 +21,7 @@
     {
       id: "basic", name: "Basic Box", price: 400, kinds: ["piece"],
       blurb: "A random special piece you do not own yet.",
-      weights: { common: 60, rare: 30, epic: 10 }
+      weights: { common: 30, uncommon: 25, rare: 20, epic: 15, legendary: 10 }
     }
   ];
   root.ICContent = { BOTS, BOXES, startFen: bot => root.ICVariants.startFen(bot.swap) };

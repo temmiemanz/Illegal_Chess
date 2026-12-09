@@ -532,7 +532,7 @@
     const r = ++reqId;
     if (isLive()) setStatus(ROSTER[botIndex][0] + " is thinking…");
     const fen = game.toFen(), idx = botIndex;
-    if (C.BOTS[idx].engine !== "sf") { jsBot(r, fen, idx); return; }
+    if (C.BOTS[idx].engine !== "sf" || game.hasVar) { jsBot(r, fen, idx); return; }
     SF.ready.then(() => {
       if (r !== reqId) return;
       const started = SF.go(fen, idx, uci => {
@@ -737,7 +737,7 @@
   function newGame() {
     humanWhite = mode === "local" || sideChoice === "w" ? true : sideChoice === "b" ? false : Math.random() < 0.5;
     flip = !humanWhite;
-    game = E.startPosition(mode === "local" ? undefined : C.startFen(C.BOTS[botIndex]));
+    game = E.startPosition(mode === "local" ? undefined : V.startFenEq(C.BOTS[botIndex].swap, Save.pieceEq(), humanWhite));
     gen++;
     reqId++;
     SF.cancel();
@@ -1046,6 +1046,19 @@
       b.classList.toggle("on", on);
     });
     document.getElementById("moreBtn").classList.toggle("on", ["online", "inventory", "account"].indexOf(curScreen) >= 0);
+    syncBadges();
+  }
+  function bang(el, show) {
+    let b = el.querySelector(".bang");
+    if (!b && show) { b = document.createElement("b"); b.className = "bang"; b.textContent = "!"; el.appendChild(b); }
+    if (b) b.style.display = show ? "" : "none";
+  }
+  function syncBadges() {
+    const nl = Save.fresh("learn").length > 0 && curScreen !== "learn";
+    const ni = Save.fresh("inv").length > 0 && curScreen !== "inventory";
+    document.querySelectorAll(".nav[data-screen=learn]").forEach(b => bang(b, nl));
+    document.querySelectorAll(".nav[data-screen=inventory]").forEach(b => bang(b, ni));
+    bang(document.getElementById("moreBtn"), ni);
   }
   function go(name, after) {
     if (switching || name === curScreen) return;
@@ -1059,7 +1072,10 @@
       from.classList.add("hide");
       from.classList.remove("out");
       if (name !== "play") { mode = "game"; document.getElementById("screenPlay").classList.remove("teach"); }
+      const prevScreen = curScreen;
       curScreen = name;
+      if (prevScreen === "learn") Save.clearFresh("learn");
+      if (prevScreen === "inventory") Save.clearFresh("inv");
       document.body.classList.toggle("playing", name === "play");
       if (ENTER[name]) ENTER[name]();
       to.classList.remove("hide");
@@ -1207,6 +1223,12 @@
       c.onclick = () => startLesson(i);
       grid.appendChild(c);
     });
+    const fl = Save.fresh("learn");
+    document.getElementById("learnPcs").innerHTML = V.list.map(v => {
+      const own = Save.has("piece", v.key);
+      return "<div class='lpc" + (own ? "" : " lock") + "'>" + (own && fl.indexOf(v.key) >= 0 ? "<i class='shstar'>*</i>" : "") + shDisc(shItem(v.base, v)) +
+        "<div><b>" + v.name + "</b><span>" + (own ? v.desc : "Find it in the Basic Box.") + "</span></div></div>";
+    }).join("");
   }
   function startLesson(i) {
     lessonIdx = i; stepIdx = 0; mode = "teach";
@@ -1395,6 +1417,34 @@
     ICReveal.preload();
     ICReveal.play({ rarity: t.rarity || "common", color: RCOL[t.rarity] || RCOL.common, name: t.name, flavor: t.flavor || "", sub: t.sub || "", art: t.art || "", html: t.art ? "" : t.html, crate: crateSvg(), onClose: () => renderShop(true) });
   }
+  const SLOTS = [["p", "Pawn", "Pawns", "every pawn"], ["n", "Knight", "Knights", "both knights"], ["b", "Bishop", "Bishops", "both bishops"], ["r", "Rook", "Rooks", "both rooks"], ["q", "Queen", "Queens", "the queen"], ["k", "King", "Kings", "the king"]];
+  const STD = { p: "Moves forward one square. Captures diagonally.", n: "Jumps in an L shape.", b: "Slides any distance diagonally.", r: "Slides any distance in a straight line.", q: "Slides any distance in any direction.", k: "Moves one square in any direction." };
+  function shItem(slot, v) {
+    const row = SLOTS.find(x => x[0] === slot);
+    if (!v) return { slot, key: "", name: row[1], rar: "standard", color: "#5a6a5a", art: "w" + slot, desc: STD[slot], rep: "Standard piece", badge: "" };
+    return { slot, key: v.key, name: v.name, rar: v.rarity, color: v.color, art: v.art ? "w" + v.art : GLYPH[v.baseT], desc: v.desc, rep: "Replaces " + row[3], badge: v.art ? "" : v.fen.toUpperCase() };
+  }
+  function shDisc(it) {
+    return "<span class='shd' style='--vc:" + it.color + "'><img alt='' src='" + (ART[it.art] || "") + "'>" + (it.badge ? "<i class='shbdg' style='background:" + it.color + "'>" + it.badge + "</i>" : "") + "</span>";
+  }
+  function shCard(it, eqKey, own, fresh) {
+    const on = eqKey === it.key;
+    return "<button class='shc" + (on ? " on" : "") + (own ? "" : " lock") + "'" + (own ? "" : " disabled") + " data-pc='" + it.slot + ":" + it.key + "'>" + (fresh ? "<i class='shstar'>*</i>" : "") + shDisc(it) +
+      "<span class='shn'>" + it.name + "</span><span class='shr'>" + it.rep + "</span>" +
+      "<span class='shq' style='color:" + (RCOL[it.rar] || "#b1b1b1") + "'>" + (it.rar === "standard" ? "Standard" : it.rar[0].toUpperCase() + it.rar.slice(1)) + "</span>" +
+      "<span class='sht'>" + (on ? "Equipped" : own ? "Tap to equip" : "Not found yet") + "</span></button>";
+  }
+  function shBoard(d) {
+    const t = themeById(d.eq.theme), pc = d.eq.pcs || {}, back = ["r", "n", "b", "q", "k", "b", "n", "r"];
+    const sq = (slot, f, rank) => {
+      const key = slot === "k" ? "" : pc[slot] || "", it = shItem(slot, key ? V.byKey[key] : null), dark = rank === 1 ? f % 2 === 0 : f % 2 === 1;
+      return "<div class='shs" + (dark ? " d" : "") + "'><img alt='' src='" + (ART[it.art] || "") + "'>" + (it.badge ? "<i class='shbdg' style='background:" + it.color + "'>" + it.badge + "</i>" : "") + "</div>";
+    };
+    let h = "<div class='shb' style='--sl:" + t.light + ";--sd:" + t.dark + "'>";
+    for (let f = 0; f < 8; f++) h += sq("p", f, 2);
+    for (let f = 0; f < 8; f++) h += sq(back[f], f, 1);
+    return h + "</div>";
+  }
   function renderInventory(quiet) {
     const host = document.getElementById("invBody");
     const d = Save.data();
@@ -1402,18 +1452,24 @@
     const th = Save.themes.filter(t => Save.has("theme", t.id));
     const ti = Save.titles.filter(t => Save.has("title", t.id));
     const cur = themeById(d.eq.theme), ct = titleById(d.eq.title);
+    const fr = Save.fresh("inv"), pc = d.eq.pcs || {};
+    const shelf = SLOTS.map(r => {
+      const vs = V.list.filter(v => v.base === r[0]);
+      const items = [shItem(r[0], null)].concat(vs.map(v => shItem(r[0], v)));
+      const found = 1 + vs.filter(v => Save.has("piece", v.key)).length;
+      const eqKey = r[0] === "k" ? "" : pc[r[0]] || "";
+      return "<h3 class='sub2'>" + r[2] + " <span class='cnt'>" + found + " of " + items.length + " found</span></h3><div class='shg'>" +
+        items.map(it => shCard(it, eqKey, !it.key || Save.has("piece", it.key), fr.indexOf(it.key) >= 0)).join("") + "</div>";
+    }).join("");
     host.innerHTML =
       "<div class='strip3 stagger'><div class='eqbox'>" + prevHtml(cur, true) + "<div><span>Board</span><b>" + cur.name + "</b></div></div>" +
       "<div class='eqbox'><span class='chip'>" + (ct ? ct.name : "No title") + "</span><div><span>Title</span><b>" + (ct ? "Equipped" : "None equipped") + "</b></div></div></div>" +
+      "<h3 class='sub2'>Your side</h3>" + shBoard(d) + "<p class='shhint'>This is how your pieces start every game.</p>" + shelf +
       "<h3 class='sub2'>Board themes</h3><div class='shopgrid stagger'>" + th.map((t, i) =>
         "<div class='item" + (t.id === cur.id ? " owned" : "") + "' style='--i:" + i + "'>" + prevHtml(t) + "<b>" + t.name + "</b><button class='btn" + (t.id === cur.id ? " ghost" : "") + "' data-eq='theme:" + t.id + "'" + (t.id === cur.id ? " disabled" : "") + ">" + (t.id === cur.id ? "Equipped" : "Equip") + "</button></div>").join("") + "</div>" +
       "<h3 class='sub2'>Titles</h3><div class='shopgrid stagger'>" + (ti.length ? ti.map((t, i) =>
         "<div class='item" + (t.id === d.eq.title ? " owned" : "") + "' style='--i:" + i + "'><span class='chip'>" + t.name + "</span><button class='btn" + (t.id === d.eq.title ? " ghost" : "") + "' data-eq='title:" + (t.id === d.eq.title ? "" : t.id) + "'>" + (t.id === d.eq.title ? "Unequip" : "Equip") + "</button></div>").join("") :
-        "<div class='item empty'><span class='chip'>No titles yet</span><button class='btn' data-go='shop'>Visit the Shop</button></div>") + "</div>" +
-      "<h3 class='sub2'>Special pieces <span class='cnt'>" + V.list.filter(v => Save.has("piece", v.key)).length + " of " + V.list.length + "</span></h3><div class='shopgrid stagger'>" + V.list.map((v, i) =>
-        Save.has("piece", v.key)
-          ? "<div class='item pcs' style='--i:" + i + ";--vc:" + v.color + "'><span class='pbig'>" + pieceIcon(v) + "</span><b>" + v.name + "</b><span class='rar' style='--rc:" + RCOL[v.rarity] + "'>" + v.rarity + "</span><span class='pd'>" + v.desc + "</span></div>"
-          : "<div class='item lock' style='--i:" + i + "'><span class='qm'>?</span><b>Not found yet</b><span class='lk'>Open a Basic Box</span></div>").join("") + "</div>";
+        "<div class='item empty'><span class='chip'>No titles yet</span><button class='btn' data-go='shop'>Visit the Shop</button></div>") + "</div>";
   }
 
   function renderOnline() {
@@ -1458,6 +1514,7 @@
     if (curScreen === "shop") renderShop(true);
     if (curScreen === "inventory") renderInventory(true);
     applyTheme();
+    syncBadges();
     const c = Save.data().coins;
     if (c === lastCoins) return;
     lastCoins = c;
@@ -1495,6 +1552,12 @@
     const b = e.target.closest("button");
     if (!b || b.disabled) return;
     if (b.dataset.go) { go(b.dataset.go); return; }
+    if (b.dataset.pc) {
+      const pp = b.dataset.pc.split(":");
+      Save.equipPiece(pp[0], pp[1]);
+      Sound.correct();
+      return;
+    }
     if (!b.dataset.eq) return;
     const parts = b.dataset.eq.split(":");
     Save.equip(parts[0], parts[1]);

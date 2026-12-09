@@ -10,9 +10,9 @@ window.ICReveal = (function () {
   const FX = [
     { px: 0 },
     { px: 1, ring: 1, sparks: 26, shake: 6, bloom: 0, shock: 0, split: 0, rays: 0, bolt: 0, glow: 0, again: 0, bars: 0, embers: 0, boom: 0.55 },
-    { px: 1, ring: 2, sparks: 55, shake: 10, bloom: 0.8, shock: 0, split: 5, rays: 0, bolt: 0, glow: 0.35, again: 0, bars: 0, embers: 0, boom: 0.75 },
-    { px: 1, ring: 3, sparks: 95, shake: 16, bloom: 1.1, shock: 1, split: 10, rays: 0.4, bolt: 5, glow: 0.5, again: 0, bars: 0, embers: 0, boom: 0.95 },
-    { px: 1, ring: 3, sparks: 150, shake: 24, bloom: 1.5, shock: 1.6, split: 16, rays: 0.55, bolt: 9, glow: 0.6, again: 1, bars: 1, embers: 1, boom: 1.15 }
+    { px: 1, ring: 2, sparks: 55, shake: 10, bloom: 0.5, shock: 0, split: 5, rays: 0, bolt: 0, glow: 0.2, again: 0, bars: 0, embers: 0, boom: 0.75 },
+    { px: 1, ring: 3, sparks: 95, shake: 16, bloom: 0.7, shock: 1, split: 10, rays: 0.4, bolt: 5, glow: 0.28, again: 0, bars: 0, embers: 0, boom: 0.95 },
+    { px: 1, ring: 3, sparks: 150, shake: 24, bloom: 0.95, shock: 1.6, split: 16, rays: 0.55, bolt: 9, glow: 0.34, again: 1, bars: 1, embers: 1, boom: 1.15 }
   ];
 
   let libP = null, ac = null, master = null, rev = null, nzb = null;
@@ -156,10 +156,12 @@ window.ICReveal = (function () {
   }
 
   function leakSvg(c) {
-    const seams = "M77.5 60V150M100 60V150M122.5 60V150M55 60H145M55 150H145M55 60V150M145 60V150";
-    return "<svg viewBox='0 0 200 200' style='width:100%;height:100%;overflow:visible'><defs><filter id='rvb1' x='-30%' y='-30%' width='160%' height='160%'><feGaussianBlur stdDeviation='4'/></filter><filter id='rvb2' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='14'/></filter></defs>" +
-      "<g stroke='" + c + "' fill='none'><g filter='url(#rvb2)' stroke-width='10' opacity='.8'><path d='" + seams + "'/><path d='M55 60 145 150M145 60 55 150'/></g><g filter='url(#rvb1)' stroke-width='3'><path d='" + seams + "'/></g>" +
-      "<g stroke='#fff' stroke-width='1.2' opacity='.9'><path d='M77.5 60V150M100 60V150M122.5 60V150'/></g></g></svg>";
+    const seams = "M77.5 60V150M100 60V150M122.5 60V150";
+    const bars = "55,60 67,60 145,138 145,150 133,150 55,72 M145,60 133,60 55,138 55,150 67,150 145,72";
+    return "<svg viewBox='0 0 200 200' style='width:100%;height:100%;overflow:visible'><defs><filter id='rvb1' x='-40%' y='-10%' width='180%' height='120%'><feGaussianBlur stdDeviation='2.2'/></filter><filter id='rvb2' x='-80%' y='-10%' width='260%' height='120%'><feGaussianBlur stdDeviation='6'/></filter>" +
+      "<mask id='rvm' maskUnits='userSpaceOnUse' x='0' y='0' width='200' height='200'><rect x='55' y='60' width='90' height='90' fill='#fff'/><polygon points='55,60 67,60 145,138 145,150 133,150 55,72' fill='#000'/><polygon points='145,60 133,60 55,138 55,150 67,150 145,72' fill='#000'/></mask></defs>" +
+      "<g mask='url(#rvm)'><g stroke='" + c + "' fill='none'><g filter='url(#rvb2)' stroke-width='7' opacity='.7'><path d='" + seams + "'/></g><g filter='url(#rvb1)' stroke-width='2.4'><path d='" + seams + "'/></g>" +
+      "<g stroke='#fff' stroke-width='0.9' opacity='.85'><path d='" + seams + "'/></g></g></g></svg>";
   }
 
   function stop() {
@@ -232,7 +234,7 @@ window.ICReveal = (function () {
     const f = new PIXI.Graphics(); f.rect(0, 0, W, H).fill(0xf2fbef); px.fx.addChild(f);
     tw(px, { dur: 0.5, fn: n => { f.alpha = 1 - n; }, done: () => f.destroy() });
   }
-  function fxBloom(px, k, base) { tw(px, { dur: 0.9, fn: n => { px.bloom.bloomScale = base + 1.3 * k * (1 - n); px.bloom.brightness = 1 + 0.25 * k * (1 - n); } }); }
+  function fxBloom(px, k, base) { tw(px, { dur: 0.9, fn: n => { px.bloom.bloomScale = base + 0.6 * k * (1 - n); px.bloom.brightness = 1 + 0.08 * k * (1 - n); } }); }
   function fxShock(px, k) {
     px.shock.centerX = px.cx; px.shock.centerY = px.cy; px.shock.time = 0; px.shock.amplitude = 26 * k;
     tw(px, { dur: 1.1, e: "none", fn: (n, r) => { px.shock.time = r * 1.1; px.shock.amplitude = 26 * k * (1 - Math.max(0, (r - 0.5) / 0.5)); }, done: () => { px.shock.amplitude = 0; } });
@@ -271,7 +273,7 @@ window.ICReveal = (function () {
   function fxGlow(px, k) {
     const g = new PIXI.Sprite(px.glow);
     g.anchor.set(0.5); g.x = px.cx; g.y = px.cy; g.tint = px.c; g.blendMode = "add"; g.scale.set(0); px.back.addChild(g);
-    tw(px, { dur: 0.6, fn: n => { g.scale.set(n * 4.2); g.alpha = k; }, done: () => { tw(px, { dur: 3, e: "none", fn: (n, r) => { g.alpha = k - r * k * 0.35 + Math.sin(r * 14) * 0.04; g.scale.set(4.2 + Math.sin(r * 10) * 0.2); } }); } });
+    tw(px, { dur: 0.6, fn: n => { g.scale.set(n * 3.2); g.alpha = k; }, done: () => { tw(px, { dur: 3, e: "none", fn: (n, r) => { g.alpha = k - r * k * 0.35 + Math.sin(r * 14) * 0.04; g.scale.set(3.2 + Math.sin(r * 10) * 0.15); } }); } });
   }
   function fxShake(px, k) {
     tw(px, { dur: 0.6, e: "none", fn: (n, r) => { const a = (1 - r) * k; px.world.x = (Math.random() - 0.5) * a; px.world.y = (Math.random() - 0.5) * a; }, done: () => { px.world.x = 0; px.world.y = 0; } });
@@ -287,7 +289,7 @@ window.ICReveal = (function () {
     fxSparks(px, Math.round(cfg.sparks * (again ? 0.6 : 1)), again ? 0.8 : 1);
     if (cfg.shock) fxShock(px, cfg.shock * k);
     if (cfg.split) fxSplit(px, cfg.split * k);
-    if (cfg.bloom) fxBloom(px, cfg.bloom * k, 0.8);
+    if (cfg.bloom) fxBloom(px, cfg.bloom * k, 0.25);
     if (cfg.shake) fxShake(px, cfg.shake * k);
   }
 
@@ -298,12 +300,12 @@ window.ICReveal = (function () {
     const root = document.createElement("div");
     root.id = "rv"; root.className = "rv"; root.style.setProperty("--rc", c);
     const crate = (o.crate || "").replace(/<ellipse[^>]*>/, "");
-    root.innerHTML = "<div class='rvfx'></div><div class='rvcam'><div class='rvg'><div class='rvcw'><i class='rvshd'></i><div class='rvcr'>" + crate + "</div><div class='rvleak'></div></div></div></div>" +
+    root.innerHTML = "<div class='rvfx'></div><div class='rvcam'><div class='rvg'><div class='rvcw'><i class='rvshd'></i><i class='rvdl'></i><div class='rvcr'>" + crate + "<div class='rvleak'></div></div></div></div></div>" +
       "<div class='rvsc'></div><div class='rvbar t'></div><div class='rvbar b'></div><div class='rvov'></div><button class='rvx' type='button'>Close</button>";
     document.body.appendChild(root);
     live = { root, closed: false };
     const q = s => root.querySelector(s);
-    const cw = q(".rvcw"), cr = q(".rvcr"), cam = q(".rvcam"), leak = q(".rvleak"), shd = q(".rvshd"), ov = q(".rvov"), sc = q(".rvsc"), fxHost = q(".rvfx");
+    const cw = q(".rvcw"), cr = q(".rvcr"), dl = q(".rvdl"), cam = q(".rvcam"), leak = q(".rvleak"), shd = q(".rvshd"), ov = q(".rvov"), sc = q(".rvsc"), fxHost = q(".rvfx");
     const S = cw.getBoundingClientRect().width, u = S / 200;
     let px = null, pxReady = false;
     const a0 = audio();
@@ -339,7 +341,7 @@ window.ICReveal = (function () {
       const beats = Math.round(8 + 4 * sh.leak), pulses = [];
       for (let i = 0; i <= beats * 2; i++) { const f = Math.pow(i / (beats * 2), 1.1); pulses.push({ offset: Math.min(1, i / (beats * 2)), opacity: (i % 2 ? 0.35 : 1) * (0.1 + 0.9 * f) * (sh.leak === 1 ? 0.8 : 1) }); }
       an(leak, pulses, { duration: T, easing: "ease-out" });
-      an(cw, [{ filter: "brightness(1)" }, { filter: "brightness(" + (1.5 + 0.3 * sh.leak) + ")" }], { duration: T, easing: "ease-in" });
+      an(cr, [{ filter: "brightness(1)" }, { filter: "brightness(" + (1.1 + 0.06 * sh.leak) + ")" }], { duration: T, easing: "ease-in" });
     }
     if (sh.zoom) an(cam, [{ transform: "scale(1)" }, { transform: "scale(" + (1 + 0.06 * sh.zoom) + ")" }], { duration: T, easing: "ease-in" });
 
@@ -358,7 +360,7 @@ window.ICReveal = (function () {
         knock(t0 + hitT + 0.005, 0.35 + 0.4 * f, 210 + f * 60);
       }
       later(hitT * 1000, () => {
-        dust(cw, side ? 150 * u : 50 * u, 168 * u, sh.dust / 2 + Math.round(sh.dust / 2 * f), 0.7 + f * 0.8);
+        dust(dl, side ? 158 * u : 42 * u, 172 * u, sh.dust / 2 + Math.round(sh.dust / 2 * f), 0.7 + f * 0.8);
         const a = f * sh.amp * 0.5;
         an(cam, [{ transform: cam.style.transform || "none" }, { transform: "translate(" + a + "px," + (a * 0.6) + "px)" }, { transform: "translate(" + (-a * 0.6) + "px,0)" }, { transform: "none" }], { duration: 200, fill: "none" });
       });
@@ -423,7 +425,7 @@ window.ICReveal = (function () {
         if (fx.rays) { px.rays = new PIXI.filters.GodrayFilter({ angle: 30, gain: 0.5, lacunarity: 2.4, parallel: false, center: { x: px.cx, y: px.cy - H * 0.05 }, alpha: 0, time: 0 }); filters.push(px.rays); }
         if (fx.shock) { px.shock = new PIXI.filters.ShockwaveFilter({ center: { x: px.cx, y: px.cy }, speed: 500, amplitude: 0, wavelength: 170, brightness: 1.15, radius: Math.max(W, H) }); filters.push(px.shock); }
         if (fx.split) { px.split = new PIXI.filters.RGBSplitFilter({ red: [0, 0], green: [0, 0], blue: [0, 0] }); filters.push(px.split); }
-        if (fx.bloom) { px.bloom = new PIXI.filters.AdvancedBloomFilter({ threshold: 0.6, bloomScale: 0.8, brightness: 1, blur: 8, quality: 6 }); filters.push(px.bloom); }
+        if (fx.bloom) { px.bloom = new PIXI.filters.AdvancedBloomFilter({ threshold: 0.9, bloomScale: 0.25, brightness: 1, blur: 6, quality: 5 }); filters.push(px.bloom); }
         px.world.filters = filters.length ? filters : null;
         const tex = new Image();
         tex.onload = () => {
@@ -446,7 +448,7 @@ window.ICReveal = (function () {
           if (!fx.glow) {
             const g = new PIXI.Sprite(px.glow);
             g.anchor.set(0.5); g.x = px.cx; g.y = px.cy; g.tint = px.c; g.blendMode = "add"; px.back.addChild(g);
-            tw(px, { dur: 1.2, fn: n => { g.scale.set(1.5 + n * 1.5); g.alpha = 0.5 * (1 - n); } });
+            tw(px, { dur: 1.2, fn: n => { g.scale.set(1.3 + n * 1.2); g.alpha = 0.3 * (1 - n); } });
           }
         };
         tex.src = o.art;

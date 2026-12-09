@@ -9,7 +9,7 @@
       move: [[-1, 1], [1, 1]], capt: [[0, 1]]
     },
     {
-      rarity: "common", key: "vaulter", id: 8, name: "Vaulter", fen: "v", san: "V", base: "n", value: 300, color: "#5ec8d8",
+      rarity: "uncommon", key: "vaulter", id: 8, name: "Vaulter", fen: "v", san: "V", base: "n", value: 300, color: "#5ec8d8",
       desc: "Jumps exactly two squares in any of the eight directions.",
       leap: [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [2, -2], [-2, 2], [-2, -2]]
     },
@@ -19,7 +19,7 @@
       slide: [[0, 1, 0]], leap: [[1, 0], [-1, 0], [0, -1]]
     },
     {
-      rarity: "rare", key: "monk", id: 10, name: "Monk", fen: "m", san: "M", base: "b", value: 320, color: "#b48ce8",
+      rarity: "legendary", key: "monk", id: 10, name: "Monk", fen: "m", san: "M", base: "b", value: 320, color: "#b48ce8",
       desc: "Slides up to three squares diagonally. Steps one square straight.",
       slide: [[1, 1, 3], [1, -1, 3], [-1, 1, 3], [-1, -1, 3]], leap: [[1, 0], [-1, 0], [0, 1], [0, -1]]
     },
@@ -45,5 +45,27 @@
     return rows.map(r => r.join("").replace(/\.+/g, m => m.length)).join("/") + " w KQkq - 0 1";
   }
 
-  root.ICVariants = { list: LIST, byId: BY_ID, byKey: BY_KEY, byFen: BY_FEN, startFen };
+  function startFenEq(swap, eq, white) {
+    const rows = ["rnbqkbnr", "pppppppp", "........", "........", "........", "........", "PPPPPPPP", "RNBQKBNR"].map(r => r.split(""));
+    for (const sq in swap || {}) {
+      const v = BY_KEY[swap[sq]];
+      if (!v) continue;
+      const f = sq.charCodeAt(0) - 97, r = sq.charCodeAt(1) - 49;
+      rows[7 - r][f] = v.fen.toUpperCase();
+      rows[r][f] = v.fen;
+    }
+    const mine = white ? [6, 7] : [0, 1], low = white ? (c => c.toUpperCase()) : (c => c);
+    const baseCh = { p: "p", n: "n", b: "b", r: "r", q: "q" };
+    mine.forEach(ri => {
+      for (let f = 0; f < 8; f++) {
+        const ch = rows[ri][f].toLowerCase(), bk = BY_FEN[ch] ? BY_FEN[ch].base : ch;
+        if (!baseCh[bk]) continue;
+        const key = (eq || {})[bk], v = key ? BY_KEY[key] : null;
+        rows[ri][f] = low(v ? v.fen : bk);
+      }
+    });
+    return rows.map(r => r.join("").replace(/\.+/g, m => m.length)).join("/") + " w KQkq - 0 1";
+  }
+
+  root.ICVariants = { list: LIST, byId: BY_ID, byKey: BY_KEY, byFen: BY_FEN, startFen, startFenEq };
 })(typeof window !== "undefined" ? window : globalThis);

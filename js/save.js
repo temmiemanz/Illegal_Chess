@@ -74,7 +74,8 @@
       ach: {},
       owned: { theme: ["green"], title: [], piece: [] },
       eq: { theme: "green", title: "", pcs: {} },
-      fresh: { learn: [], inv: [] }
+      fresh: { learn: [], inv: [] },
+      elo: { r: 800, n: 0, peak: 800 }
     };
   }
   let d = fresh();
@@ -112,6 +113,7 @@
         ["theme", "title", "piece"].forEach(k => { if (!Array.isArray(d.owned[k])) d.owned[k] = f.owned[k].slice(); });
         d.eq = Object.assign({}, f.eq, r.eq || {});
         if (!d.eq.pcs || typeof d.eq.pcs !== "object") d.eq.pcs = {};
+        d.elo = Object.assign({}, f.elo, r.elo || {});
         d.fresh = Object.assign({}, f.fresh, r.fresh || {});
         ["learn", "inv"].forEach(k => { if (!Array.isArray(d.fresh[k])) d.fresh[k] = []; });
         Object.keys(d.ach || {}).forEach(grantTitle);
@@ -263,6 +265,21 @@
       if (kind === "title" && id === "") d.eq.title = "";
       else if (has(kind, id)) d.eq[kind] = id;
       persist();
+    },
+    elo() { return { rating: d.elo.r, games: d.elo.n, peak: d.elo.peak, provisional: d.elo.n < 10 }; },
+    eloChange(oppRating, res) {
+      const e = 1 / (1 + Math.pow(10, (oppRating - d.elo.r) / 400));
+      const sc = res === "w" ? 1 : res === "d" ? 0.5 : 0;
+      const k = d.elo.n < 10 ? 40 : d.elo.n < 30 ? 24 : 16;
+      return Math.round(k * (sc - e));
+    },
+    onlineResult(oppRating, res) {
+      const before = d.elo.r, delta = this.eloChange(oppRating, res);
+      d.elo.r = Math.max(100, before + delta);
+      d.elo.n++;
+      if (d.elo.r > d.elo.peak) d.elo.peak = d.elo.r;
+      persist();
+      return { before, after: d.elo.r, delta: d.elo.r - before };
     },
     reset() { d = fresh(); persist(); }
   };

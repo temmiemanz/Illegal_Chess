@@ -4,8 +4,8 @@
   const ABS = E.ABS;
 
   const INF = 1000000, MATE = 900000, MAXPLY = 64;
-  const VALUE = [0, 100, 320, 330, 500, 900];
-  const PHASE = [0, 0, 1, 1, 2, 4];
+  const VALUE = [0, 100, 320, 330, 500, 900, 0];
+  const PHASE = [0, 0, 1, 1, 2, 4, 0];
   const VAR = root.ICVariants || { list: [], byId: {} };
   const VPST = {};
   const ANCHOR = [[0, 0], [2, 100], [5.25, 320], [8.75, 340], [14, 500], [22.75, 900], [40, 1500]];
@@ -157,6 +157,24 @@
         if (Date.now() - this.t0 > this.budget) break;
       }
       return this.skillPick(scored, cfg.margin);
+    }
+    analyze(g, ms, maxDepth) {
+      const root = E.generateLegal(g);
+      if (root.length === 0) return null;
+      this.t0 = Date.now(); this.budget = ms; this.aborted = false; this.path = [posHash(g)];
+      this.history.fill(0);
+      let scored = this.orderRoot(g, root.map(m => [m, 0]));
+      for (let depth = 1; depth <= maxDepth; depth++) {
+        const res = this.searchRoot(g, scored, depth);
+        if (this.aborted) break;
+        scored = res;
+        if (Date.now() - this.t0 > ms) break;
+      }
+      const cl = v => Math.abs(v) > MATE - 200 ? (v > 0 ? 1000 : -1000) : Math.max(-1000, Math.min(1000, v));
+      const m = scored[0][0];
+      const names = "?nbrq";
+      const uci = E.sqName(m.from) + E.sqName(m.to) + (m.flag === E.FLAG.Promotion ? names[m.promo - 1] : "");
+      return { cp: cl(scored[0][1]), alt: scored.length > 1 ? cl(scored[1][1]) : null, best: uci };
     }
     searchRoot(g, ordered, depth) {
       const scored = [];

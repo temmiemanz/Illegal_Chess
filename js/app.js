@@ -932,6 +932,31 @@
     return { init, evalPos };
   })();
 
+  const JsAnalyzer = (function () {
+    let w = null, jobs = {}, seq = 0, inline = false;
+    function init() {
+      if (w || inline) return Promise.resolve();
+      try {
+        w = new Worker("js/worker.js?v=21");
+        w.onmessage = e => { const j = jobs[e.data.id]; if (j) { delete jobs[e.data.id]; j(e.data.analysis); } };
+        w.onerror = () => { w = null; inline = true; Object.keys(jobs).forEach(k => { const j = jobs[k]; delete jobs[k]; j(undefined); }); };
+      } catch (e) { w = null; inline = true; }
+      return Promise.resolve();
+    }
+    function evalPos(fen) {
+      const st = new E.State().loadFen(fen);
+      if (!E.generateLegal(st).length) return Promise.resolve({ cp: E.inCheck(st, st.wtm) ? -1000 : 0, alt: null, best: null });
+      const fallback = () => new Promise(res => setTimeout(() => res(new window.ICBot.Bot(5).analyze(st, 450, 8)), 15));
+      if (inline || !w) return fallback();
+      return new Promise(res => {
+        const id = ++seq;
+        jobs[id] = r => { if (r === undefined) fallback().then(res); else res(r); };
+        w.postMessage({ analyze: true, fen, ms: 450, id });
+      });
+    }
+    return { init, evalPos };
+  })();
+
   function winPct(cp) { return 1 / (1 + Math.exp(-0.00368208 * cp)); }
   function uciToMove(st, u) {
     if (!u || u.length < 4) return null;
@@ -985,9 +1010,8 @@
 
   function syncReviewBtn() {
     const b = document.getElementById("reviewBtn");
-    const isVar = varGame || game.hasVar;
-    b.disabled = !(gameOver && plies.length > 0 && !isVar);
-    b.title = isVar ? "Review works on classic games" : "";
+    b.disabled = !(gameOver && plies.length > 0);
+    b.title = "";
   }
   function resetReview() {
     reviewRun++;
@@ -997,12 +1021,15 @@
     box.innerHTML = "";
   }
   async function startReview() {
-    if (!plies.length || varGame || game.hasVar) return;
+    if (!plies.length) return;
     const run = ++reviewRun;
     const box = document.getElementById("reviewBox");
     box.classList.remove("hide");
     box.innerHTML = "<div class='rvprog'><span>Reviewing your game</span><div class='sbar'><i id='rvBar' style='width:0%'></i></div></div>";
-    try { await Analyzer.init(); } catch (e) {
+    const useJs = varGame || game.hasVar;
+    const AN = useJs ? JsAnalyzer : Analyzer;
+    if (useJs) box.insertAdjacentHTML("beforeend", "<p class='rvnote'>Special piece games are reviewed with the built-in engine, so it takes a little longer.</p>");
+    try { await AN.init(); } catch (e) {
       if (run === reviewRun) box.innerHTML = "<p class='rvnote'>Review needs the chess engine. Open the website or use Play.bat.</p>";
       return;
     }
@@ -1010,7 +1037,7 @@
     const fens = snaps.slice();
     for (let i = 0; i <= n; i++) {
       if (run !== reviewRun) return;
-      R.push(await Analyzer.evalPos(fens[i]));
+      R.push(await AN.evalPos(fens[i]));
       const bar = document.getElementById("rvBar");
       if (bar) bar.style.width = Math.round(100 * (i + 1) / (n + 1)) + "%";
     }

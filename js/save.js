@@ -113,6 +113,9 @@
         ["theme", "title", "piece"].forEach(k => { if (!Array.isArray(d.owned[k])) d.owned[k] = f.owned[k].slice(); });
         d.eq = Object.assign({}, f.eq, r.eq || {});
         if (!d.eq.pcs || typeof d.eq.pcs !== "object") d.eq.pcs = {};
+        const VK = root.ICVariants.byKey;
+        d.owned.piece = d.owned.piece.filter(k => VK[k]);
+        Object.keys(d.eq.pcs).forEach(sl => { if (!VK[d.eq.pcs[sl]]) delete d.eq.pcs[sl]; });
         d.elo = Object.assign({}, f.elo, r.elo || {});
         d.fresh = Object.assign({}, f.fresh, r.fresh || {});
         ["learn", "inv"].forEach(k => { if (!Array.isArray(d.fresh[k])) d.fresh[k] = []; });

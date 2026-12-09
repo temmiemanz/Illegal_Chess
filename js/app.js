@@ -13,7 +13,7 @@
   function code(p) {
     const t = ABS(p), v = t > 6 ? V.byId[t] : null;
     const c = v ? (v.art ? "w" + v.art : GLYPH[v.baseT]) : GLYPH[t];
-    return p > 0 ? c : "b" + c[1];
+    return p > 0 ? c : "b" + c.slice(1);
   }
   function img(p) { return ART[code(p)] || ""; }
 
@@ -279,7 +279,7 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=22");
+      worker = new Worker("js/worker.js?v=23");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId); };
     } catch (err) { worker = null; }
@@ -937,7 +937,7 @@
     function init() {
       if (w || inline) return Promise.resolve();
       try {
-        w = new Worker("js/worker.js?v=22");
+        w = new Worker("js/worker.js?v=23");
         w.onmessage = e => { const j = jobs[e.data.id]; if (j) { delete jobs[e.data.id]; j(e.data.analysis); } };
         w.onerror = () => { w = null; inline = true; Object.keys(jobs).forEach(k => { const j = jobs[k]; delete jobs[k]; j(undefined); }); };
       } catch (e) { w = null; inline = true; }
@@ -1427,7 +1427,7 @@
     const coins = Save.data().coins;
     host.innerHTML = Save.boxes.map(bx => {
       const found = V.list.filter(v => Save.has("piece", v.key)).length;
-      const inside = V.list.slice().sort((a, b) => RORD[a.rarity] - RORD[b.rarity]).map(v => "<span class='inx" + (Save.has("piece", v.key) ? " got" : "") + "' title='" + v.name + " (" + V.rarityName(v.rarity) + ")'>" + pieceIcon(v) + "</span>").join("");
+      const inside = V.list.slice().sort((a, b) => RORD[a.rarity] - RORD[b.rarity]).map(v => "<span class='inx" + (Save.has("piece", v.key) ? " got" : "") + "' title='" + v.name + " (" + V.rarityName(v.rarity) + " " + V.typeName(v) + ")'>" + pieceIcon(v) + "</span>").join("");
       const left = Save.boxLeft(bx.id);
       return "<div class='boxhero stagger'><div class='boxart'>" + crateSvg() + "</div><div class='boxmid'><h3>" + bx.name + "</h3><p>" + bx.blurb + "</p>" +
         "<div class='inrow'>" + inside + "<span class='incount'>" + found + " of " + V.list.length + " found</span></div></div>" +
@@ -1438,7 +1438,7 @@
   function rar(r) { return r.rarity ? V.rarityName(r.rarity) + ". " : ""; }
   function itemInfo(r) {
     if (r.kind === "theme") { const t = themeById(r.id); return { html: prevHtml(t, true), name: t.name + " board", rarity: r.rarity, sub: "New board unlocked. Equip it in Inventory." }; }
-    if (r.kind === "piece") { const v = V.byKey[r.id]; return { html: "<span class='pbig'>" + pieceIcon(v) + "</span>", art: ART[v.art ? "w" + v.art : GLYPH[v.baseT]] || "", name: v.name, rarity: r.rarity, flavor: v.flavor, sub: v.desc }; }
+    if (r.kind === "piece") { const v = V.byKey[r.id]; return { html: "<span class='pbig'>" + pieceIcon(v) + "</span>", art: ART[v.art ? "w" + v.art : GLYPH[v.baseT]] || "", name: v.name, rarity: r.rarity, type: V.typeName(v), flavor: v.flavor, sub: v.desc }; }
     if (r.kind === "title") { const t = titleById(r.id); return { html: "<span class='chip big'>" + t.name + "</span>", name: t.name, rarity: r.rarity, sub: "New title unlocked. Equip it in Inventory." }; }
     return { html: "<span class='coin big'></span>", name: "+" + r.id + " coins", sub: "You own everything, so here is a refund." };
   }
@@ -1460,14 +1460,14 @@
     const res = Save.openBox(id);
     const t = itemInfo(res);
     ICReveal.preload();
-    ICReveal.play({ rarity: t.rarity || "common", color: RCOL[t.rarity] || RCOL.common, name: t.name, flavor: t.flavor || "", sub: t.sub || "", art: t.art || "", html: t.art ? "" : t.html, crate: crateSvg(), onClose: () => renderShop(true) });
+    ICReveal.play({ rarity: t.rarity || "common", type: t.type || "", color: RCOL[t.rarity] || RCOL.common, name: t.name, flavor: t.flavor || "", sub: t.sub || "", art: t.art || "", html: t.art ? "" : t.html, crate: crateSvg(), onClose: () => renderShop(true) });
   }
   const SLOTS = [["p", "Pawn", "Pawns", "every pawn"], ["n", "Knight", "Knights", "both knights"], ["b", "Bishop", "Bishops", "both bishops"], ["r", "Rook", "Rooks", "both rooks"], ["q", "Queen", "Queens", "the queen"], ["k", "King", "Kings", "the king"]];
   const STD = { p: "Moves forward one square. Captures diagonally.", n: "Jumps in an L shape.", b: "Slides any distance diagonally.", r: "Slides any distance in a straight line.", q: "Slides any distance in any direction.", k: "Moves one square in any direction." };
   function shItem(slot, v) {
     const row = SLOTS.find(x => x[0] === slot);
-    if (!v) return { slot, key: "", name: row[1], rar: "standard", color: "#5a6a5a", art: "w" + slot, desc: STD[slot], rep: "Standard piece", badge: "" };
-    return { slot, key: v.key, name: v.name, rar: v.rarity, color: v.color, art: v.art ? "w" + v.art : GLYPH[v.baseT], desc: v.desc, rep: "Replaces " + row[3], badge: v.art ? "" : v.fen.toUpperCase() };
+    if (!v) return { slot, key: "", name: row[1], rar: "standard", color: "#5a6a5a", art: "w" + slot, desc: STD[slot], rep: "Standard piece", badge: "", type: "Piece" };
+    return { slot, key: v.key, name: v.name, rar: v.rarity, color: v.color, art: v.art ? "w" + v.art : GLYPH[v.baseT], desc: v.desc, rep: "Replaces " + row[3], badge: v.art ? "" : v.fen.toUpperCase(), type: V.typeName(v) };
   }
   function shDisc(it) {
     return "<span class='shd' style='--vc:" + it.color + "'><img alt='' src='" + (ART[it.art] || "") + "'>" + (it.badge ? "<i class='shbdg' style='background:" + it.color + "'>" + it.badge + "</i>" : "") + "</span>";
@@ -1476,7 +1476,7 @@
     const on = eqKey === it.key;
     return "<button class='shc" + (on ? " on" : "") + (own ? "" : " lock") + "'" + (own ? "" : " disabled") + " data-pc='" + it.slot + ":" + it.key + "'>" + (fresh ? "<i class='shstar'>*</i>" : "") + shDisc(it) +
       "<span class='shn'>" + it.name + "</span><span class='shr'>" + it.rep + "</span>" +
-      "<span class='shq' style='color:" + (RCOL[it.rar] || "#b1b1b1") + "'>" + (it.rar === "standard" ? "Standard" : V.rarityName(it.rar)) + "</span>" +
+      "<span class='shq' style='color:" + (RCOL[it.rar] || "#b1b1b1") + "'>" + it.type + " &middot; " + (it.rar === "standard" ? "Standard" : V.rarityName(it.rar)) + "</span>" +
       "<span class='sht'>" + (on ? "Equipped" : own ? "Tap to equip" : "Not found yet") + "</span></button>";
   }
   function shBoard(d) {
@@ -1494,8 +1494,8 @@
   function shRow(it, eqKey, own, fresh) {
     const on = eqKey === it.key;
     return "<button class='shc2" + (on ? " on" : "") + (own ? "" : " lock") + "'" + (own ? "" : " disabled") + " data-pc='" + it.slot + ":" + it.key + "'>" + (fresh ? "<i class='shstar'>*</i>" : "") + shDisc(it) +
-      "<span class='shct'><span class='shn'>" + it.name + "</span><span class='shr'>" + it.rep + "</span><span class='shq' style='color:" + (RCOL[it.rar] || "#b1b1b1") + "'>" +
-      (it.rar === "standard" ? "Standard" : V.rarityName(it.rar)) + " <i>&middot; " + (on ? "Equipped" : own ? "Tap to equip" : "Not found yet") + "</i></span></span></button>";
+      "<span class='shct'><span class='shn'>" + it.name + "</span><span class='shr'>" + it.rep + "</span><span class='shq' style='color:" + (RCOL[it.rar] || "#b1b1b1") + "'>" + it.type + " &middot; " +
+      (it.rar === "standard" ? "Standard" : V.rarityName(it.rar)) + " <i>" + (on ? "Equipped" : own ? "Tap to equip" : "Not found yet") + "</i></span></span></button>";
   }
   function renderInventory(quiet) {
     const host = document.getElementById("invBody");

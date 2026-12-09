@@ -511,7 +511,7 @@ window.ICReveal = (function () {
       revealed = true;
       q(".rvcam").style.display = "none";
       root.classList.add("rvdone");
-      const ph = Math.round(Math.min(innerHeight * 0.32, 300)), label = o.rarity ? window.ICVariants.rarityName(o.rarity) : "";
+      const ph = Math.round(Math.min(innerHeight * 0.32, 300)), label = (o.rarity ? window.ICVariants.rarityName(o.rarity) : "") + (o.type ? " " + o.type : "");
       const art = o.art ? "<img class='rvimg' alt='' src='" + o.art + "' style='height:" + ph + "px;width:" + ph + "px'>" : "<div class='rvhtml' style='min-height:" + ph + "px'>" + (o.html || "") + "</div>";
       sc.innerHTML = "<div class='rvbox'><div class='rvlab' style='font-size:" + (24 + lv * 2) + "px'>" + label + "</div><div class='rvpw' style='height:" + ph + "px;width:" + ph + "px'><i class='rvdisc'></i>" + art + "</div>" +
         "<div class='rvnm' style='font-size:" + Math.min(40 + lv * 4, innerWidth * 0.12) + "px'>" + (o.name || "") + "</div>" +

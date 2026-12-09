@@ -6,6 +6,9 @@
   const INF = 1000000, MATE = 900000, MAXPLY = 64;
   const VALUE = [0, 100, 320, 330, 500, 900];
   const PHASE = [0, 0, 1, 1, 2, 4];
+  const VAR = root.ICVariants || { list: [], byId: {} };
+  VAR.list.forEach(v => { VALUE[v.id] = v.value; PHASE[v.id] = PHASE[v.baseT]; });
+  function bt(type) { return type > 6 ? VAR.byId[type].baseT : type; }
 
   const PawnMg = [0,0,0,0,0,0,0,0, 5,10,10,-20,-20,10,10,5, 5,-5,-10,0,0,-10,-5,5,
     0,0,0,20,20,0,0,0, 5,5,10,25,25,10,5,5, 10,10,20,30,30,20,10,10,
@@ -32,13 +35,13 @@
     -30,-20,-10,0,0,-10,-20,-30, -50,-40,-30,-20,-20,-30,-40,-50];
 
   function pstMg(type, idx) {
-    switch (type) {
+    switch (bt(type)) {
       case 1: return PawnMg[idx]; case 2: return KnightMg[idx]; case 3: return BishopMg[idx];
       case 4: return RookMg[idx]; case 5: return QueenMg[idx]; case 6: return KingMg[idx]; default: return 0;
     }
   }
   function pstEg(type, idx) {
-    return type === 6 ? KingEg[idx] : (type === 1 ? PawnEg[idx] : pstMg(type, idx));
+    return type === 6 ? KingEg[idx] : (bt(type) === 1 ? PawnEg[idx] : pstMg(type, idx));
   }
 
   function evaluate(g) {

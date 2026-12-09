@@ -2,16 +2,16 @@
   "use strict";
   const KEY = "ic_save_v2";
   const DAILY = [
-    { id: "play", text: "Play 3 games", goal: 3, reward: 50 },
-    { id: "win", text: "Win a game", goal: 1, reward: 100 },
-    { id: "cap", text: "Capture 10 pieces", goal: 10, reward: 60 },
-    { id: "learn", text: "Finish a lesson", goal: 1, reward: 80 }
+    { id: "play", text: "Play 3 games", goal: 3, reward: 100 },
+    { id: "win", text: "Win a game", goal: 1, reward: 200 },
+    { id: "cap", text: "Capture 10 pieces", goal: 10, reward: 120 },
+    { id: "learn", text: "Finish a lesson", goal: 1, reward: 160 }
   ];
   const WEEKLY = [
-    { id: "wplay", text: "Play 15 games", goal: 15, reward: 200 },
-    { id: "wwin", text: "Win 5 games", goal: 5, reward: 300 },
-    { id: "wcap", text: "Capture 60 pieces", goal: 60, reward: 250 },
-    { id: "wlearn", text: "Finish 3 lessons", goal: 3, reward: 200 }
+    { id: "wplay", text: "Play 15 games", goal: 15, reward: 400 },
+    { id: "wwin", text: "Win 5 games", goal: 5, reward: 600 },
+    { id: "wcap", text: "Capture 60 pieces", goal: 60, reward: 500 },
+    { id: "wlearn", text: "Finish 3 lessons", goal: 3, reward: 400 }
   ];
   const THEMES = [
     { id: "green", name: "Classic Green", price: 0, light: "#eaecd0", dark: "#6f9456" },
@@ -31,17 +31,20 @@
     { id: "wizard", name: "Endgame Wizard", price: 600 },
     { id: "illegal", name: "Illegal Mind", price: 800 }
   ];
-  const BOX = 1000;
+  const CONTENT = root.ICContent;
+  const BOXES = CONTENT.BOXES;
+  const BOTS = CONTENT.BOTS;
+  const RARITY = { theme: p => (p <= 300 ? "common" : p <= 500 ? "rare" : "epic"), title: p => (p <= 250 ? "common" : p <= 450 ? "rare" : "epic") };
   const ACH = [
     { id: "first", name: "First move", desc: "Play your first game", ok: d => d.stats.games >= 1 },
     { id: "win1", name: "Sweet victory", desc: "Win a game", ok: d => d.stats.wins >= 1 },
     { id: "win10", name: "Ten wins", desc: "Win 10 games", ok: d => d.stats.wins >= 10 },
-    { id: "inter", name: "Stepping up", desc: "Beat an Intermediate bot", ok: d => d.stats.best >= 4 },
-    { id: "adv", name: "Advanced", desc: "Beat an Advanced bot", ok: d => d.stats.best >= 7 },
-    { id: "master", name: "Master slayer", desc: "Beat a Master bot", ok: d => d.stats.best >= 10 },
-    { id: "gm", name: "Giant killer", desc: "Beat the strongest bot", ok: d => d.stats.best >= 13 },
+    { id: "inter", name: "Stepping up", desc: "Beat the 4th bot", ok: d => d.stats.best >= 3 },
+    { id: "adv", name: "Advanced", desc: "Beat the 7th bot", ok: d => d.stats.best >= 6 },
+    { id: "master", name: "Master slayer", desc: "Beat the 9th bot", ok: d => d.stats.best >= 8 },
+    { id: "gm", name: "Giant killer", desc: "Beat the 10th bot", ok: d => d.stats.best >= BOTS.length - 1 },
     { id: "scholar", name: "Scholar", desc: "Finish all 6 lessons", ok: d => Object.keys(d.lessons).length >= 6 },
-    { id: "rich", name: "Coin collector", desc: "Earn 1000 coins in total", ok: d => d.earned >= 1000 },
+    { id: "rich", name: "Coin collector", desc: "Earn 2500 coins in total", ok: d => d.earned >= 2500 },
     { id: "shopper", name: "Shopper", desc: "Buy something in the Shop", ok: d => d.owned.theme.length > 1 || d.owned.title.length > 0 },
     { id: "streak3", name: "On a roll", desc: "Reach a 3 day streak", ok: d => d.streak.n >= 3 }
   ];
@@ -58,7 +61,7 @@
   function fresh() {
     return {
       coins: 0, earned: 0,
-      stats: { games: 0, wins: 0, losses: 0, draws: 0, best: -1, bots: {} },
+      stats: { games: 0, wins: 0, losses: 0, draws: 0, best: -1, bots: {}, lad: 2 },
       lessons: {},
       q: { day: dayKey(), p: {}, c: {} },
       w: { wk: weekKey(), p: {}, c: {} },
@@ -91,6 +94,7 @@
         const f = fresh();
         d = Object.assign(f, r);
         d.stats = Object.assign(f.stats, r.stats || {});
+        if (d.stats.lad !== 2) { d.stats.lad = 2; d.stats.bots = {}; d.stats.best = -1; }
         d.q = Object.assign(f.q, r.q || {});
         d.w = Object.assign(f.w, r.w || {});
         d.streak = Object.assign(f.streak, r.streak || {});
@@ -128,7 +132,7 @@
   load();
   root.ICSave = {
     data: () => d,
-    themes: THEMES, titles: TITLES, boxPrice: BOX, achievements: ACH,
+    themes: THEMES, titles: TITLES, boxes: BOXES, achievements: ACH,
     onChange: f => changeSubs.push(f),
     onQuestDone: f => doneSubs.push(f),
     onAchieve: f => achSubs.push(f),
@@ -139,14 +143,14 @@
       const n = new Date();
       return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1) - n;
     },
-    base(elo) { return Math.max(10, Math.round((20 + elo * 0.06) / 5) * 5); },
-    winPay(idx, elo) {
+    base(idx) { return BOTS[idx].pay; },
+    winPay(idx) {
       const b = d.stats.bots[idx];
       const first = !(b && b.w > 0);
-      const base = this.base(elo);
+      const base = this.base(idx);
       return { first, pay: first ? base : Math.max(5, Math.floor(base * 0.75 / 5) * 5) };
     },
-    result(botIdx, elo, res, caps) {
+    result(botIdx, res, caps) {
       const s = d.stats;
       const b = s.bots[botIdx] || (s.bots[botIdx] = { w: 0, l: 0, d: 0 });
       let gain;
@@ -154,9 +158,9 @@
       s.games++;
       bump("play", 1);
       if (caps) bump("cap", caps);
-      if (res === "w") { gain = this.winPay(botIdx, elo).pay; s.wins++; b.w++; if (botIdx > s.best) s.best = botIdx; bump("win", 1); }
-      else if (res === "d") { gain = Math.max(5, Math.round(this.base(elo) * 0.25 / 5) * 5); s.draws++; b.d++; }
-      else { gain = 5; s.losses++; b.l++; }
+      if (res === "w") { gain = this.winPay(botIdx).pay; s.wins++; b.w++; if (botIdx > s.best) s.best = botIdx; bump("win", 1); }
+      else if (res === "d") { gain = Math.max(5, Math.round(this.base(botIdx) * 0.25 / 5) * 5); s.draws++; b.d++; }
+      else { gain = Math.max(5, Math.round(this.base(botIdx) * 0.1 / 5) * 5); s.losses++; b.l++; }
       earn(gain);
       persist();
       return gain;
@@ -164,7 +168,7 @@
     lessonDone(name) {
       const first = !d.lessons[name];
       d.lessons[name] = true;
-      if (first) earn(25);
+      if (first) earn(75);
       touch();
       bump("learn", 1);
       persist();
@@ -191,18 +195,22 @@
       persist();
       return true;
     },
-    openBox() {
-      if (d.coins < BOX) return null;
+    openBox(boxId) {
+      const box = BOXES.find(x => x.id === boxId);
+      if (!box || d.coins < box.price) return null;
       const pool = [];
-      THEMES.forEach(t => { if (!has("theme", t.id)) pool.push(["theme", t.id]); });
-      TITLES.forEach(t => { if (!has("title", t.id)) pool.push(["title", t.id]); });
-      d.coins -= BOX;
+      box.kinds.forEach(k => (k === "theme" ? THEMES : TITLES).forEach(t => {
+        if (!has(k, t.id)) pool.push({ kind: k, id: t.id, w: box.weights[RARITY[k](t.price)] || 1, rarity: RARITY[k](t.price) });
+      }));
+      d.coins -= box.price;
       let res;
-      if (!pool.length) { earn(400); res = { kind: "coins", id: "400" }; }
+      if (!pool.length) { earn(box.price); res = { kind: "coins", id: String(box.price) }; }
       else {
-        const p = pool[Math.floor(Math.random() * pool.length)];
-        d.owned[p[0]].push(p[1]);
-        res = { kind: p[0], id: p[1] };
+        let r = Math.random() * pool.reduce((n, p) => n + p.w, 0);
+        let hit = pool[pool.length - 1];
+        for (const p of pool) { r -= p.w; if (r <= 0) { hit = p; break; } }
+        d.owned[hit.kind].push(hit.id);
+        res = { kind: hit.kind, id: hit.id, rarity: hit.rarity };
       }
       persist();
       return res;

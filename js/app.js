@@ -3,25 +3,17 @@
   const E = window.ICEngine, N = window.ICNotation;
   const OF = E.OF, FILE = E.FILE, RANK = E.RANK, ABS = E.ABS;
 
-  const ROSTER = [
-    ["Pip", 250, 1], ["Scout", 400, 1], ["Dusty", 550, 2], ["Marlowe", 700, 3],
-    ["Nova", 1000, 4], ["Viktor", 1200, 5], ["Saint", 1400, 6],
-    ["Mirror", 1500, 6], ["Ember", 1800, 7], ["Atlas", 2100, 7],
-    ["Vesper", 2200, 8], ["Sable", 2450, 8],
-    ["Kaiju", 2700, 8], ["Overlord", 3200, 8]
-  ];
-  const BOT_ART = ["wp", "wn", "wb", "wr", "bp", "bn", "bb", "br", "wq", "wk", "bq", "bk", "wq", "bq"];
-  const TIERS = [
-    { name: "Beginner", from: 0, to: 3, cls: "t1" },
-    { name: "Intermediate", from: 4, to: 6, cls: "t2" },
-    { name: "Advanced", from: 7, to: 9, cls: "t3" },
-    { name: "Master", from: 10, to: 11, cls: "t4" },
-    { name: "Grandmaster", from: 12, to: 13, cls: "t5" }
-  ];
-  function tierIdx(i) { return TIERS.findIndex(t => i >= t.from && i <= t.to); }
+  const V = window.ICVariants, C = window.ICContent;
+  const ROSTER = C.BOTS.map(b => [b.name, b.rating, b.level]);
+  const BOT_ART = C.BOTS.map(b => b.art);
+  function baseT(t) { return t > 6 ? V.byId[t].baseT : t; }
   const GLYPH = { 1: "wp", 2: "wn", 3: "wb", 4: "wr", 5: "wq", 6: "wk" };
   const ART = window.ICPIECES || {};
-  function code(p) { const c = GLYPH[ABS(p)]; return p > 0 ? c : "b" + c[1]; }
+  function code(p) {
+    const t = ABS(p), v = t > 6 ? V.byId[t] : null;
+    const c = v ? (v.art ? "w" + v.art : GLYPH[v.baseT]) : GLYPH[t];
+    return p > 0 ? c : "b" + c[1];
+  }
   function img(p) { return ART[code(p)] || ""; }
 
   const SCALE = { 1: 0.74, 2: 0.84, 3: 0.86, 4: 0.8, 5: 0.92, 6: 0.94 };
@@ -29,9 +21,12 @@
     const key = code(p);
     if (el.dataset.art === key) return;
     el.dataset.art = key;
+    const vd = ABS(p) > 6 ? V.byId[ABS(p)] : null;
+    if (vd && !vd.art) { el.dataset.vb = vd.fen.toUpperCase(); el.style.setProperty("--vc", vd.color); }
+    else { delete el.dataset.vb; el.style.removeProperty("--vc"); }
     let im = el.firstChild;
     if (!im) { im = document.createElement("img"); im.alt = ""; im.draggable = false; el.appendChild(im); }
-    const k = SCALE[ABS(p)];
+    const k = SCALE[baseT(ABS(p))];
     im.src = img(p);
     im.style.width = (k * 100) + "%";
     im.style.left = ((1 - k) / 2 * 100) + "%";
@@ -253,7 +248,7 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=8");
+      worker = new Worker("js/worker.js?v=13");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId); };
     } catch (err) { worker = null; }
@@ -378,7 +373,7 @@
     const start = { 1: 8, 2: 2, 3: 2, 4: 2, 5: 1 };
     const wc = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, bc = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     const vs = viewState();
-    for (let s = 0; s < 64; s++) { const p = vs.sq[s]; const t = ABS(p); if (t >= 1 && t <= 5) { if (p > 0) wc[t]++; else bc[t]++; } }
+    for (let s = 0; s < 64; s++) { const p = vs.sq[s]; const t = baseT(ABS(p)); if (t >= 1 && t <= 5) { if (p > 0) wc[t]++; else bc[t]++; } }
     const VAL = { 1: 1, 2: 3, 3: 3, 4: 5, 5: 9 };
     const GY = { 1: "♙", 2: "♘", 3: "♗", 4: "♖", 5: "♕" };
     let wPts = 0, bPts = 0, whiteCapStr = "", blackCapStr = "";
@@ -511,6 +506,7 @@
     const r = ++reqId;
     if (isLive()) setStatus(ROSTER[botIndex][0] + " is thinking…");
     const fen = game.toFen(), idx = botIndex;
+    if (C.BOTS[idx].engine !== "sf") { jsBot(r, fen, idx); return; }
     SF.ready.then(() => {
       if (r !== reqId) return;
       const started = SF.go(fen, idx, uci => {
@@ -667,7 +663,7 @@
     recorded = true;
     if (voided) { lastReward = 0; lastNote = "Undo was used, so this game does not count."; return; }
     if (res === "w") lastNote = Save.winPay(botIndex, ROSTER[botIndex][1]).first ? "First win bonus" : "Rematch win";
-    lastReward = Save.result(botIndex, ROSTER[botIndex][1], res, gameCaps);
+    lastReward = Save.result(botIndex, res, gameCaps);
   }
   function endScreen(title, sub, kind) {
     syncReviewBtn();
@@ -715,7 +711,7 @@
   function newGame() {
     humanWhite = mode === "local" || sideChoice === "w" ? true : sideChoice === "b" ? false : Math.random() < 0.5;
     flip = !humanWhite;
-    game = E.startPosition();
+    game = E.startPosition(mode === "local" ? undefined : C.startFen(C.BOTS[botIndex]));
     gen++;
     reqId++;
     SF.cancel();
@@ -950,7 +946,8 @@
 
   function syncReviewBtn() {
     const b = document.getElementById("reviewBtn");
-    b.disabled = !(gameOver && plies.length > 0);
+    b.disabled = !(gameOver && plies.length > 0 && !game.hasVar);
+    b.title = game.hasVar ? "Review works on classic games" : "";
   }
   function resetReview() {
     reviewRun++;
@@ -1091,51 +1088,77 @@
     document.documentElement.style.setProperty("--dark", t.dark);
   }
 
-  function makeBotCard(i, t, n, illegal) {
-    const b = ROSTER[i];
+  function usedVariants(i) {
+    const keys = {};
+    Object.values(C.BOTS[i].swap).forEach(k => { keys[k] = true; });
+    return V.list.filter(v => keys[v.key]);
+  }
+  function pieceIcon(v) {
+    const key = v.art ? "w" + v.art : GLYPH[v.baseT];
+    return "<span class='pi' title='" + v.name + "' style='--vc:" + v.color + "'><img alt='' src='" + (ART[key] || "") + "'>" +
+      (v.art ? "" : "<i>" + v.fen.toUpperCase() + "</i>") + "</span>";
+  }
+  function piecesRow(i) {
+    const vs = usedVariants(i);
+    return vs.length ? vs.map(pieceIcon).join("") : "<span class='classic'>Classic chess</span>";
+  }
+  function makeBotCard(i, n) {
+    const b = C.BOTS[i];
     const rec = Save.data().stats.bots[i] || { w: 0, l: 0, d: 0 };
     const beaten = rec.w > 0;
-    const wp = Save.winPay(i, b[1]);
+    const wp = Save.winPay(i);
     const c = document.createElement("button");
-    c.className = "bot " + t.cls + (beaten && !illegal ? " done" : "") + (illegal ? " illegal" : "");
+    c.className = "bot" + (beaten ? " done" : "");
     c.style.setProperty("--i", n);
-    const pay = illegal ? "<span class='pay lockd'>Coming soon</span>" :
-      "<span class='pay'><span class='coin'></span>+" + wp.pay + "<em>" + (wp.first ? "first win" : "rematch") + "</em></span>";
-    const recTxt = illegal ? "Powers mode" : (rec.w + rec.d + rec.l ? rec.w + "W " + rec.d + "D " + rec.l + "L" : "Not played");
-    c.innerHTML = (beaten && !illegal ? "<span class='ribbon'>Beaten</span>" : "") + (illegal ? "<span class='ribbon il'>Illegal</span>" : "") +
-      discHtml(BOT_ART[i]) + "<span class='bn'>" + b[0] + "</span><span class='be'>" + b[1] + "</span>" +
-      "<span class='rbar'><i style='width:" + Math.round(100 * b[1] / 3200) + "%'></i></span>" + pay + "<span class='brec'>" + recTxt + "</span>";
-    c.onclick = illegal ? () => { Sound.illegal(); Fx.toast("Illegal chess is not built yet"); } : () => startGame(i);
+    c.style.setProperty("--tc", b.color);
+    c.innerHTML = "<span class='num'>" + (i + 1) + "</span>" + (beaten ? "<span class='ribbon'>Beaten</span>" : "") +
+      discHtml(b.art) + "<span class='bn'>" + b.name + "</span><span class='be'>" + b.rating + "</span>" +
+      "<span class='bpcs'>" + piecesRow(i) + "</span>" +
+      "<span class='pay'><span class='coin'></span>+" + wp.pay + "<em>" + (wp.first ? "first win" : "rematch") + "</em></span>" +
+      "<span class='brec'>" + (rec.w + rec.d + rec.l ? rec.w + "W " + rec.d + "D " + rec.l + "L" : "Not played") + "</span>";
+    c.onclick = () => openBotInfo(i);
     return c;
+  }
+  function openBotInfo(i) {
+    const b = C.BOTS[i];
+    const rec = Save.data().stats.bots[i] || { w: 0, l: 0, d: 0 };
+    const first = Save.winPay(i).first;
+    const base = Save.base(i);
+    const vs = usedVariants(i);
+    const rules = vs.length
+      ? vs.map(v => "<div class='rule'>" + pieceIcon(v) + "<div><b>" + v.name + "</b><span>" + v.desc + "</span></div></div>").join("")
+      : "<div class='rule'><div><b>Standard rules</b><span>No special pieces. Just chess.</span></div></div>";
+    overlay.innerHTML =
+      "<div class='modal binfo' style='--tc:" + b.color + "'><div class='bih'>" + discHtml(b.art) +
+      "<div><span class='ek'>Bot " + (i + 1) + " of " + C.BOTS.length + "</span><h3>" + b.name + "</h3><span class='bsub'>" + b.rating + " rating</span></div></div>" +
+      "<div class='bib'><p class='bq'>" + b.blurb + "</p><h4>Pieces on the board</h4>" + rules +
+      "<div class='bpay'><span class='coin'></span><b>+" + (first ? base : Save.winPay(i).pay) + "</b><em>" + (first ? "first win" : "rematch win") +
+      (first ? "" : " (first win was +" + base + ")") + "</em></div>" +
+      "<p class='bnote'>" + (rec.w + rec.d + rec.l ? "Your record: " + rec.w + "W " + rec.d + "D " + rec.l + "L" : "You have not played this bot yet.") + "</p>" +
+      "<button class='btn' id='biPlay'>Play " + b.name + "</button><button class='btn ghost' id='biClose'>Close</button></div></div>";
+    openOverlay();
+    document.getElementById("biPlay").onclick = () => { hideOverlay(); startGame(i); };
+    document.getElementById("biClose").onclick = hideOverlay;
   }
   function buildBotGrid() {
     const host = document.getElementById("botGrid");
     const hero = document.getElementById("botHero");
     const rec = Save.data().stats.bots;
-    host.innerHTML = "";
-    let nxt = ROSTER.findIndex((b, i) => !(rec[i] && rec[i].w > 0));
+    const total = C.BOTS.length;
+    const beaten = C.BOTS.filter((b, i) => rec[i] && rec[i].w > 0).length;
+    let nxt = C.BOTS.findIndex((b, i) => !(rec[i] && rec[i].w > 0));
     const all = nxt < 0;
-    if (all) nxt = ROSTER.length - 1;
-    const nb = ROSTER[nxt], nt = TIERS[tierIdx(nxt)], wp = Save.winPay(nxt, nb[1]);
-    hero.className = "hero " + nt.cls;
-    hero.innerHTML = "<div class='hav'>" + discHtml(BOT_ART[nxt]) + "</div><div class='hinfo'><span class='hk'>" + (all ? "Every bot beaten. Go again?" : "Next challenge") + "</span><h3>" + nb[0] + "</h3>" +
-      "<span class='hm'>" + nb[1] + " rating · " + nt.name + "</span><span class='hrew'><span class='coin'></span>+" + wp.pay + " for a win</span></div>" +
-      "<button class='btn' id='heroPlay'>Play " + nb[0] + "</button>";
+    if (all) nxt = total - 1;
+    const nb = C.BOTS[nxt], wp = Save.winPay(nxt);
+    hero.className = "hero";
+    hero.style.setProperty("--tc", nb.color);
+    hero.innerHTML = "<div class='hav'>" + discHtml(nb.art) + "</div><div class='hinfo'><span class='hk'>" + (all ? "Every bot beaten. Go again?" : "Next challenge") + "</span><h3>" + nb.name + "</h3>" +
+      "<span class='hm'>Bot " + (nxt + 1) + " · " + nb.rating + " rating</span><span class='hpcs'>" + piecesRow(nxt) + "</span><span class='hrew'><span class='coin'></span>+" + wp.pay + " for a win</span></div>" +
+      "<button class='btn' id='heroPlay'>Play " + nb.name + "</button>";
     document.getElementById("heroPlay").onclick = () => startGame(nxt);
-    let n = 0;
-    TIERS.forEach(t => {
-      const lo = ROSTER[t.from][1], hi = ROSTER[t.to][1];
-      const sec = document.createElement("div");
-      sec.className = "tier " + t.cls;
-      const ill = t.from >= 4;
-      sec.innerHTML = "<div class='thead'><b>" + t.name + "</b><span>" + lo + (hi !== lo ? " to " + hi : "") + " rating</span></div>" +
-        (ill ? "<div class='mode'>Classic chess</div>" : "") + "<div class='botgrid stagger g1'></div>" +
-        (ill ? "<div class='mode il'>Illegal chess<em>Coming soon</em></div><div class='botgrid stagger g2'></div>" : "");
-      const g1 = sec.querySelector(".g1"), g2 = sec.querySelector(".g2");
-      for (let i = t.from; i <= t.to; i++) g1.appendChild(makeBotCard(i, t, n++, false));
-      if (g2) for (let i = t.from; i <= t.to; i++) g2.appendChild(makeBotCard(i, t, n++, true));
-      host.appendChild(sec);
-    });
+    host.innerHTML = "<div class='ladhead'><b>The ladder</b><span>" + beaten + " of " + total + " beaten</span><div class='sbar'><i style='width:" + Math.round(100 * beaten / total) + "%'></i></div></div><div class='botgrid ladder stagger'></div>";
+    const grid = host.querySelector(".ladder");
+    C.BOTS.forEach((b, i) => grid.appendChild(makeBotCard(i, i)));
   }
 
   function buildLearn() {
@@ -1307,21 +1330,23 @@
   function renderShop(quiet) {
     const host = document.getElementById("shopBody");
     host.className = quiet === true ? "quiet" : "";
-    const can = Save.data().coins >= Save.boxPrice;
-    host.innerHTML =
-      "<div class='boxhero stagger'><div class='boxart'><i></i></div><div class='boxtxt'><h3>Basic Box</h3><p>Open it for a random board or title you do not own yet.</p></div>" +
-      "<button class='btn" + (can ? "" : " ghost") + "' id='boxBtn'>Open <span class='coin'></span>" + Save.boxPrice + "</button></div>" +
+    const coins = Save.data().coins;
+    host.innerHTML = Save.boxes.map(bx =>
+      "<div class='boxhero stagger'><div class='boxart'><i></i></div><div class='boxtxt'><h3>" + bx.name + "</h3><p>" + bx.blurb + "</p></div>" +
+      "<button class='btn" + (coins >= bx.price ? "" : " ghost") + "' data-box='" + bx.id + "'>Open <span class='coin'></span>" + bx.price + "</button></div>").join("") +
       "<h3 class='sub2'>Board themes</h3><div class='shopgrid stagger'>" + Save.themes.filter(t => t.price > 0).map((t, i) => shopCard("theme", t, i)).join("") + "</div>" +
       "<h3 class='sub2'>Titles</h3><div class='shopgrid stagger'>" + Save.titles.map((t, i) => shopCard("title", t, i)).join("") + "</div>";
   }
+  function rar(r) { return r.rarity ? r.rarity[0].toUpperCase() + r.rarity.slice(1) + ". " : ""; }
   function itemInfo(r) {
-    if (r.kind === "theme") { const t = themeById(r.id); return { html: prevHtml(t, true), name: t.name + " board", sub: "New board unlocked. Equip it in Inventory." }; }
-    if (r.kind === "title") { const t = titleById(r.id); return { html: "<span class='chip big'>" + t.name + "</span>", name: t.name, sub: "New title unlocked. Equip it in Inventory." }; }
-    return { html: "<span class='coin big'></span>", name: "+400 coins", sub: "You own everything, so here is a refund." };
+    if (r.kind === "theme") { const t = themeById(r.id); return { html: prevHtml(t, true), name: t.name + " board", sub: rar(r) + "New board unlocked. Equip it in Inventory." }; }
+    if (r.kind === "title") { const t = titleById(r.id); return { html: "<span class='chip big'>" + t.name + "</span>", name: t.name, sub: rar(r) + "New title unlocked. Equip it in Inventory." }; }
+    return { html: "<span class='coin big'></span>", name: "+" + r.id + " coins", sub: "You own everything, so here is a refund." };
   }
-  function openBox() {
-    if (Save.data().coins < Save.boxPrice) { Sound.incorrect(); Fx.toast("You need " + Save.boxPrice + " coins"); return; }
-    const res = Save.openBox();
+  function openBox(id) {
+    const box = Save.boxes.find(x => x.id === id);
+    if (Save.data().coins < box.price) { Sound.incorrect(); Fx.toast("You need " + box.price + " coins"); return; }
+    const res = Save.openBox(id);
     overlay.innerHTML = "<div class='modal boxm'><div class='boxart big shaking'><i></i></div><h3>Opening</h3><p>&nbsp;</p></div>";
     openOverlay();
     Sound.notify();
@@ -1417,7 +1442,7 @@
   document.getElementById("shopBody").addEventListener("click", e => {
     const b = e.target.closest("button");
     if (!b || b.disabled) return;
-    if (b.id === "boxBtn") { openBox(); return; }
+    if (b.dataset.box) { openBox(b.dataset.box); return; }
     if (!b.dataset.buy) return;
     const parts = b.dataset.buy.split(":");
     if (Save.buy(parts[0], parts[1])) {

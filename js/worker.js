@@ -1,4 +1,4 @@
-importScripts("engine.js?v=12", "bot.js?v=12");
+importScripts("variants.js?v=13", "engine.js?v=13", "bot.js?v=13");
 const E = self.ICEngine, B = self.ICBot;
 let bot = new B.Bot(3);
 self.onmessage = function (e) {

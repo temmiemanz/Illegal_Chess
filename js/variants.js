@@ -1,0 +1,48 @@
+(function (root) {
+  "use strict";
+  const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const LIST = [
+    {
+      key: "slant", id: 7, name: "Slant", fen: "s", san: "S", base: "p", art: "s", value: 110, color: "#6fbf4a", pawn: true, promo: true,
+      desc: "Steps one square diagonally forward. Captures one square straight ahead.",
+      move: [[-1, 1], [1, 1]], capt: [[0, 1]]
+    },
+    {
+      key: "vaulter", id: 8, name: "Vaulter", fen: "v", san: "V", base: "n", value: 300, color: "#5ec8d8",
+      desc: "Jumps exactly two squares in any of the eight directions.",
+      leap: [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [2, -2], [-2, 2], [-2, -2]]
+    },
+    {
+      key: "charger", id: 9, name: "Charger", fen: "c", san: "C", base: "r", value: 470, color: "#ff9d6c",
+      desc: "Slides forward as far as it likes. Steps one square in any other straight direction.",
+      slide: [[0, 1, 0]], leap: [[1, 0], [-1, 0], [0, -1]]
+    },
+    {
+      key: "monk", id: 10, name: "Monk", fen: "m", san: "M", base: "b", value: 320, color: "#b48ce8",
+      desc: "Slides up to three squares diagonally. Steps one square straight.",
+      slide: [[1, 1, 3], [1, -1, 3], [-1, 1, 3], [-1, -1, 3]], leap: [[1, 0], [-1, 0], [0, 1], [0, -1]]
+    },
+    {
+      key: "duchess", id: 11, name: "Duchess", fen: "d", san: "D", base: "q", value: 760, color: "#e58a9b",
+      desc: "Moves like a queen, but only up to four squares.",
+      slide: DIRS8.map(d => [d[0], d[1], 4])
+    }
+  ];
+  const BASE_T = { p: 1, n: 2, b: 3, r: 4, q: 5 };
+  const BY_ID = {}, BY_KEY = {}, BY_FEN = {};
+  LIST.forEach(v => { v.baseT = BASE_T[v.base]; BY_ID[v.id] = v; BY_KEY[v.key] = v; BY_FEN[v.fen] = v; });
+
+  function startFen(swap) {
+    const rows = ["rnbqkbnr", "pppppppp", "........", "........", "........", "........", "PPPPPPPP", "RNBQKBNR"].map(r => r.split(""));
+    for (const sq in swap || {}) {
+      const v = BY_KEY[swap[sq]];
+      if (!v) continue;
+      const f = sq.charCodeAt(0) - 97, r = sq.charCodeAt(1) - 49;
+      rows[7 - r][f] = v.fen.toUpperCase();
+      rows[r][f] = v.fen;
+    }
+    return rows.map(r => r.join("").replace(/\.+/g, m => m.length)).join("/") + " w KQkq - 0 1";
+  }
+
+  root.ICVariants = { list: LIST, byId: BY_ID, byKey: BY_KEY, byFen: BY_FEN, startFen };
+})(typeof window !== "undefined" ? window : globalThis);

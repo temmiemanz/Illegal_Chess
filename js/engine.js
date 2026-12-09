@@ -11,6 +11,8 @@
     return String.fromCharCode(97 + FILE(s)) + String.fromCharCode(49 + RANK(s));
   }
 
+  const VAR = (typeof window !== "undefined" ? window : globalThis).ICVariants || { byId: {}, byFen: {} };
+
   const FLAG = { Normal: 0, DoublePush: 1, EnPassant: 2, CastleKing: 3, CastleQueen: 4, Promotion: 5 };
 
   const KNIGHT = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
@@ -27,12 +29,13 @@
       this.half = 0;
       this.full = 1;
       this.hist = [];
+      this.hasVar = false;
     }
     clone() {
       const g = new State();
       g.sq.set(this.sq);
       g.wtm = this.wtm; g.WK = this.WK; g.WQ = this.WQ; g.BK = this.BK; g.BQ = this.BQ;
-      g.ep = this.ep; g.half = this.half; g.full = this.full;
+      g.ep = this.ep; g.half = this.half; g.full = this.full; g.hasVar = this.hasVar;
       return g;
     }
     kingSquare(white) {
@@ -53,7 +56,8 @@
       const white = piece > 0;
 
       this.half++;
-      if (type === 1 || this.sq[m.to] !== 0) this.half = 0;
+      const vd = type > 6 ? VAR.byId[type] : null;
+      if (type === 1 || (vd && vd.pawn) || this.sq[m.to] !== 0) this.half = 0;
       this.ep = -1;
 
       this.sq[m.to] = piece;
@@ -121,6 +125,7 @@
     loadFen(fen) {
       this.sq.fill(0);
       this.hist = [];
+      this.hasVar = false;
       const parts = fen.split(" ");
       const ranks = parts[0].split("/");
       for (let r = 0; r < 8; r++) {
@@ -128,7 +133,9 @@
         const row = ranks[7 - r];
         for (const c of row) {
           if (c >= "1" && c <= "8") { file += c.charCodeAt(0) - 48; continue; }
-          this.sq[OF(file, r)] = charToPiece(c);
+          const pc = charToPiece(c);
+          if (ABS(pc) > 6) this.hasVar = true;
+          this.sq[OF(file, r)] = pc;
           file++;
         }
       }
@@ -177,19 +184,20 @@
     const white = c >= "A" && c <= "Z";
     const l = white ? c.toLowerCase() : c;
     const map = { p: 1, n: 2, b: 3, r: 4, q: 5, k: 6 };
-    const t = map[l] || 0;
+    let t = map[l] || 0;
+    if (!t && VAR.byFen[l]) t = VAR.byFen[l].id;
     return white ? t : -t;
   }
   function pieceToChar(p) {
     const t = ABS(p);
     const map = { 1: "p", 2: "n", 3: "b", 4: "r", 5: "q", 6: "k" };
-    const c = map[t] || " ";
+    const c = map[t] || (VAR.byId[t] ? VAR.byId[t].fen : " ");
     return p > 0 ? c.toUpperCase() : c;
   }
   function nameToSq(n) { return OF(n.charCodeAt(0) - 97, n.charCodeAt(1) - 49); }
 
-  function startPosition() {
-    return new State().loadFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+  function startPosition(fen) {
+    return new State().loadFen(fen || "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
   }
 
   function mv(from, to, flag, promo) { return { from, to, flag: flag || 0, promo: promo || 0 }; }
@@ -204,7 +212,36 @@
     return false;
   }
 
+  function variantAttacks(g, square, byWhite) {
+    const tf = FILE(square), tr = RANK(square);
+    const dir = byWhite ? 1 : -1;
+    for (let s = 0; s < 64; s++) {
+      const p = g.sq[s];
+      if (p === 0 || (p > 0) !== byWhite) continue;
+      const d = VAR.byId[ABS(p)];
+      if (!d) continue;
+      const f = FILE(s), r = RANK(s);
+      const hit = d.leap && d.leap.some(o => f + o[0] === tf && r + o[1] * dir === tr) ||
+        d.capt && d.capt.some(o => f + o[0] === tf && r + o[1] * dir === tr);
+      if (hit) return true;
+      if (d.slide) {
+        for (const o of d.slide) {
+          const max = o[2] || 8;
+          let nf = f, nr = r;
+          for (let k = 1; k <= max; k++) {
+            nf += o[0]; nr += o[1] * dir;
+            if (!ONB(nf, nr)) break;
+            if (nf === tf && nr === tr) return true;
+            if (g.sq[OF(nf, nr)] !== 0) break;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   function isSquareAttacked(g, square, byWhite) {
+    if (g.hasVar && variantAttacks(g, square, byWhite)) return true;
     const f = FILE(square), r = RANK(square);
     const pawnDir = byWhite ? -1 : 1;
     const pawnPiece = byWhite ? 1 : -1;
@@ -259,11 +296,48 @@
         case 3: slideMoves(g, s, f, r, white, BISHOPD, out); break;
         case 4: slideMoves(g, s, f, r, white, ROOKD, out); break;
         case 5: slideMoves(g, s, f, r, white, BISHOPD, out); slideMoves(g, s, f, r, white, ROOKD, out); break;
+        default: if (VAR.byId[type]) variantMoves(g, s, f, r, white, VAR.byId[type], out);
       }
     }
     return out;
   }
 
+  function variantMoves(g, s, f, r, white, d, out) {
+    const dir = white ? 1 : -1;
+    const promoRank = white ? 7 : 0;
+    const put = (t, tr) => {
+      if (d.promo && tr === promoRank) addPromotions(s, t, out);
+      else out.push(mv(s, t));
+    };
+    if (d.leap) for (const o of d.leap) {
+      const nf = f + o[0], nr = r + o[1] * dir;
+      if (!ONB(nf, nr)) continue;
+      const t = OF(nf, nr);
+      if (g.sq[t] === 0 || g.isColor(t, !white)) put(t, nr);
+    }
+    if (d.move) for (const o of d.move) {
+      const nf = f + o[0], nr = r + o[1] * dir;
+      if (ONB(nf, nr) && g.sq[OF(nf, nr)] === 0) put(OF(nf, nr), nr);
+    }
+    if (d.capt) for (const o of d.capt) {
+      const nf = f + o[0], nr = r + o[1] * dir;
+      if (!ONB(nf, nr)) continue;
+      const t = OF(nf, nr);
+      if (g.sq[t] !== 0 && g.isColor(t, !white)) put(t, nr);
+    }
+    if (d.slide) for (const o of d.slide) {
+      const max = o[2] || 8;
+      let nf = f, nr = r;
+      for (let k = 1; k <= max; k++) {
+        nf += o[0]; nr += o[1] * dir;
+        if (!ONB(nf, nr)) break;
+        const t = OF(nf, nr);
+        if (g.sq[t] === 0) { put(t, nr); continue; }
+        if (g.isColor(t, !white)) put(t, nr);
+        break;
+      }
+    }
+  }
   function pawnMoves(g, s, f, r, white, out) {
     const dir = white ? 1 : -1;
     const startRank = white ? 1 : 6;
@@ -316,10 +390,11 @@
     if (inCheck(g, white)) return;
     const kingSide = white ? g.WK : g.BK;
     const queenSide = white ? g.WQ : g.BQ;
-    if (kingSide && g.sq[OF(5, rank)] === 0 && g.sq[OF(6, rank)] === 0 &&
+    const rk = white ? 4 : -4;
+    if (kingSide && g.sq[OF(7, rank)] === rk && g.sq[OF(5, rank)] === 0 && g.sq[OF(6, rank)] === 0 &&
       !isSquareAttacked(g, OF(5, rank), !white) && !isSquareAttacked(g, OF(6, rank), !white))
       out.push(mv(s, OF(6, rank), FLAG.CastleKing));
-    if (queenSide && g.sq[OF(3, rank)] === 0 && g.sq[OF(2, rank)] === 0 && g.sq[OF(1, rank)] === 0 &&
+    if (queenSide && g.sq[OF(0, rank)] === rk && g.sq[OF(3, rank)] === 0 && g.sq[OF(2, rank)] === 0 && g.sq[OF(1, rank)] === 0 &&
       !isSquareAttacked(g, OF(3, rank), !white) && !isSquareAttacked(g, OF(2, rank), !white))
       out.push(mv(s, OF(2, rank), FLAG.CastleQueen));
   }
@@ -350,6 +425,7 @@
     for (let i = 0; i < 64; i++) {
       const t = ABS(g.sq[i]);
       if (t === 0 || t === 6) continue;
+      if (t > 6) return false;
       if (t === 1 || t === 4 || t === 5) return false;
       minors++;
     }

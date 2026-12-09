@@ -4,7 +4,8 @@
   const ABS = E.ABS, FILE = E.FILE, RANK = E.RANK, sqName = E.sqName;
 
   function letter(type) {
-    return ({ 2: "N", 3: "B", 4: "R", 5: "Q", 6: "K" })[type] || "";
+    const v = root.ICVariants && root.ICVariants.byId[type];
+    return ({ 2: "N", 3: "B", 4: "R", 5: "Q", 6: "K" })[type] || (v ? v.san : "");
   }
   function disambig(g, m, piece) {
     const others = [];
@@ -35,6 +36,7 @@
       san = letter(piece) + disambig(g, m, piece);
       if (capture) san += "x";
       san += sqName(m.to);
+      if (m.flag === E.FLAG.Promotion) san += "=" + letter(m.promo);
     }
     g.make(m);
     const check = E.inCheck(g, g.wtm);

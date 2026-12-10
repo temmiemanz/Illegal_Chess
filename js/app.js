@@ -281,7 +281,7 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=25");
+      worker = new Worker("js/worker.js?v=26");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId, P.anyLoad(ps)); };
     } catch (err) { worker = null; }
@@ -429,7 +429,7 @@
     }
   }
 
-  function render() { Fxp.world(!!ps.ts && !gameOver && mode !== "teach"); renderPieces(); renderHighlights(); updateCards(); markCurrent(); syncReviewBtn(); renderBanner(); renderPbar(); if (review) renderFb(); }
+  function render() { Fxp.world(!!ps.ts && !gameOver && (mode !== "teach" || teachPw())); renderPieces(); renderHighlights(); updateCards(); markCurrent(); syncReviewBtn(); renderBanner(); renderPbar(); if (review) renderFb(); }
 
   function updateCards() {
     const start = { 1: 8, 2: 2, 3: 2, 4: 2, 5: 1 };
@@ -518,11 +518,30 @@
   }
 
   let fxBusy = false;
+  const later = (fn, ms) => setTimeout(fn, ms);
+  function greySquares(list, secs) {
+    const els = boardEl.querySelectorAll(".sqr");
+    list.forEach(s => {
+      const el = els[s];
+      if (!el) return;
+      el.classList.add("pvg");
+      const { x, y } = xy(s);
+      const d = document.createElement("div");
+      d.className = "pvt";
+      d.style.left = (x * 12.5) + "%";
+      d.style.top = (y * 12.5) + "%";
+      boardEl.appendChild(d);
+      requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add("on")));
+      later(() => { el.classList.remove("pvg"); d.remove(); }, secs * 1000 + 300);
+    });
+  }
   function fxCtx(m) {
     const br = boardEl.getBoundingClientRect(), w = br.width / 8;
     return {
       rect: s => { const p = xy(s); return { x: br.left + p.x * w, y: br.top + p.y * w, w, h: w }; },
       vanish: s => { const el = pieceEls[s]; if (el) el.classList.add("vanish"); },
+      grey: greySquares,
+      world: mode !== "teach" || teachPw(),
       line: m && m.pw === "purple" ? P.purpleLine(game, m.from, m.dx, m.dy) : [],
       FILE, RANK, OF
     };
@@ -1025,6 +1044,7 @@
     Fxp.warm();
     const bl = mode === "local" ? {} : C.BOTS[botIndex].pw, hl = mode === "local" ? {} : Save.loadout();
     ps = P.newState(game, humanWhite ? hl : bl, humanWhite ? bl : hl);
+    try { if (P.has(ps, true, "purple") || P.has(ps, false, "purple")) Fxp.warmPw("purple"); } catch (e) {}
     resetLog();
     addLog("Game started" + (mode === "local" ? "" : " against " + ROSTER[botIndex][0]));
     gen++;
@@ -1218,7 +1238,7 @@
     function init() {
       if (w || inline) return Promise.resolve();
       try {
-        w = new Worker("js/worker.js?v=25");
+        w = new Worker("js/worker.js?v=26");
         w.onmessage = e => { const j = jobs[e.data.id]; if (j) { delete jobs[e.data.id]; j(e.data.analysis); } };
         w.onerror = () => { w = null; inline = true; Object.keys(jobs).forEach(k => { const j = jobs[k]; delete jobs[k]; j(undefined); }); };
       } catch (e) { w = null; inline = true; }
@@ -1396,7 +1416,7 @@
     setTimeout(() => {
       from.classList.add("hide");
       from.classList.remove("out");
-      if (name !== "play") Fxp.world(false);
+      if (name !== "play") Fxp.world(false, true);
       if (name !== "play") { mode = "game"; document.getElementById("screenPlay").classList.remove("teach"); }
       const prevScreen = curScreen;
       curScreen = name;

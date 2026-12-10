@@ -9,8 +9,8 @@
     { name: "Viktor", rating: 1250, engine: "js", level: 4, pay: 380, art: "bn", color: "#7aa2f7", blurb: "Royal Decree, Airdrop bishops and Cannon rooks.", pw: { k: ["decree"], b: ["airdrop"], r: ["cannon"] } },
     { name: "Saint", rating: 1500, engine: "js", level: 5, pay: 500, art: "bb", color: "#b48ce8", blurb: "Pawns grow back. Bishops punish whoever takes them.", pw: { p: ["hydra", "spearhead"], b: ["guilt", "ricochet"] } },
     { name: "Ember", rating: 1750, engine: "js", level: 6, pay: 650, art: "br", color: "#b48ce8", blurb: "A hungry queen, Cannon rooks and Hypergamy pawns.", pw: { q: ["vampirism"], r: ["cannon", "guard"], p: ["hypergamy", "hydra"] } },
-    { name: "Atlas", rating: 2050, engine: "js", level: 7, pay: 820, art: "bq", color: "#e58a9b", blurb: "Bankai pawns, Time Stop and a Vampirism queen.", pw: { p: ["hydra", "bankai"], q: ["vampirism"], k: ["advance", "timestop"], r: ["cannon", "guard"] } },
-    { name: "Overlord", rating: 2400, engine: "js", level: 8, pay: 1000, art: "bk", color: "#ff9d6c", blurb: "Hollow Purple, Time Stop, Bankai. Almost everything.", pw: { p: ["hydra", "bankai"], n: ["trample"], b: ["guilt", "airdrop"], r: ["cannon", "guard"], q: ["purple", "vampirism"], k: ["timestop", "decree"] } }
+    { name: "Atlas", rating: 2050, engine: "js", level: 7, pay: 820, art: "bq", color: "#e58a9b", blurb: "Bankai pawns, The World and a Vampirism queen.", pw: { p: ["hydra", "bankai"], q: ["vampirism"], k: ["advance", "timestop"], r: ["cannon", "guard"] } },
+    { name: "Overlord", rating: 2400, engine: "js", level: 8, pay: 1000, art: "bk", color: "#ff9d6c", blurb: "Hollow Purple, The World, Bankai. Almost everything.", pw: { p: ["hydra", "bankai"], n: ["trample"], b: ["guilt", "airdrop"], r: ["cannon", "guard"], q: ["purple", "vampirism"], k: ["timestop", "decree"] } }
   ];
   const BOXES = [
     { id: "basic", name: "Basic Box", cat: "basic", price: 400, kinds: ["power"], blurb: "A random cool move you do not own yet.", weights: { common: 60, rare: 28, epic: 12 } },

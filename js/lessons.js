@@ -96,7 +96,7 @@
     ]),
     L("vampirism", "q", "Vampirism", [
       { text: "Vampirism is always on. When your queen takes a knight or bigger, one used charge comes back. Hypergamy is used up here. Take the knight with your queen.", fen: "4k3/8/8/3n4/8/8/3Q4/4K3 w - - 0 1", load: { q: ["vampirism"], p: ["hypergamy"] }, setup: (g, ps) => { ps.uses[0].hypergamy = 1; ps.cd[0].hypergamy = 0; }, accept: (m, g) => !m.pw && m.to === n("d5") && ABS(g.sq[m.from]) === 5, hint: ["d2", "d5"] },
-      { text: "It refills powers with 2 or more uses. One-use powers do not come back." }
+      { text: "Your queen's own powers come back first, even one-use ones like Hollow Purple. Other powers need 2 or more uses." }
     ]),
     L("guilt", "b", "Guilt", [
       { text: "Guilt is always on. Whatever takes your bishop cannot move for 2 turns. Move your king to f2 and watch the black rook.", fen: "4k3/8/8/8/3r4/8/8/3BK3 w - - 0 1", load: { b: ["guilt"] }, accept: (m, g) => !m.pw && m.to === n("f2") && ABS(g.sq[m.from]) === 6, reply: { mv: ["d4", "d1"] }, hint: ["e1", "f2"] },
@@ -106,8 +106,8 @@
       S("purple", { q: ["purple"] }, { text: "Hollow Purple: your queen fires a beam that erases everything in a line to the edge of the board, even your own pieces. " + HOW + " Tap where the line ends, then Confirm.", fen: "3rk3/pppppppp/8/8/3p4/8/PPPP4/R2QK2R w KQ - 0 1", hint: ["d1", "d8"] }),
       { text: "Kings block the beam and are never erased. After it fires, your queen rests for 3 turns. 1 use per game." }
     ]),
-    L("timestop", "k", "Time Stop", [
-      S("timestop", { k: ["timestop"] }, { text: "Time Stop: the whole world freezes. Every piece, even yours, cannot move. Only your king can. " + HOW, fen: "4k3/8/8/8/3p4/8/8/R2QK2R w KQ - 0 1", reply: { pass: true }, hint: ["e1", "e1"] }),
+    L("timestop", "k", "The World", [
+      S("timestop", { k: ["timestop"] }, { text: "The World: the whole world freezes. Every piece, even yours, cannot move. Only your king can. " + HOW, fen: "4k3/8/8/8/3p4/8/8/R2QK2R w KQ - 0 1", reply: { pass: true }, hint: ["e1", "e1"] }),
       { text: "Time is stopped. Black skips its turn. Walk your king one step.", accept: kmove, reply: { pass: true } },
       { text: "Black is frozen again, so you move again. One more king step!", accept: kmove },
       { text: "That was 2 free moves. Then time starts again. 1 use per game." }

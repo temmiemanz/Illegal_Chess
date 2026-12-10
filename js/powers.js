@@ -28,14 +28,14 @@
     { id: "hydra", name: "Hydra", piece: "p", cat: "basic", rarity: "epic", kind: "passive", uses: 3, cd: 0, aim: "",
       desc: "A taken pawn grows back on its starting square, 3 times a game.", quote: "Take a pawn. It grows back. Rude." },
     { id: "vampirism", name: "Vampirism", piece: "q", cat: "basic", rarity: "epic", kind: "passive", uses: 0, cd: 0, aim: "",
-      desc: "When your queen takes a knight or bigger, a used charge comes back. Not one-use powers.", quote: "She takes a bite. You feel better." },
+      desc: "When your queen takes a knight or bigger, a used charge comes back. Your queen's own powers first, even one-use ones. Other powers need 2 or more uses.", quote: "She takes a bite. You feel better." },
     { id: "hypergamy", name: "Hypergamy", piece: "p", cat: "random", rarity: "common", kind: "active", uses: 2, cd: 4, aim: "target",
       desc: "The enemy in front of this pawn dies. The pawn stays put. Not kings or queens.", quote: "Evil Hypergamy." },
     { id: "guilt", name: "Guilt", piece: "b", cat: "random", rarity: "rare", kind: "passive", uses: 0, cd: 0, aim: "",
       desc: "Whatever takes this bishop cannot move for 2 turns. Not kings.", quote: "Guilt is just a move you can't take back." },
     { id: "purple", name: "Hollow Purple", piece: "q", cat: "anime", rarity: "legendary", kind: "active", uses: 1, cd: 0, aim: "line",
       desc: "Erase everything in a straight line to the edge of the board, yours too. Kings block it. Your queen rests 3 turns.", quote: "Throughout Heaven and Earth, I alone am the honored one." },
-    { id: "timestop", name: "Time Stop", piece: "k", cat: "anime", rarity: "legendary", kind: "active", uses: 1, cd: 0, aim: "now",
+    { id: "timestop", name: "The World", piece: "k", cat: "anime", rarity: "legendary", kind: "active", uses: 1, cd: 0, aim: "now",
       desc: "Time stops. Every piece freezes, even yours, but your king can still move. You get 2 free king moves.", quote: "ZA WARUDO!" },
     { id: "bankai", name: "Bankai", piece: "p", cat: "anime", rarity: "legendary", kind: "active", uses: 2, cd: 0, aim: "target",
       desc: "A pawn that has moved twice is a queen for one move. Reach the last rank to keep it.", quote: "Bankai! Tensa Zangetsu." }
@@ -154,17 +154,20 @@
   function recharge(ps, white, info) {
     const s = sd(white);
     let best = null, gap = 0;
-    equippedIds(ps, white).forEach(id => {
+    const scan = queenOnly => equippedIds(ps, white).forEach(id => {
       const p = BYID[id];
-      if (p.kind !== "active" || p.uses < 2) return;
+      if (p.kind !== "active") return;
+      if (queenOnly ? p.piece !== "q" : p.uses < 2) return;
       const miss = p.uses - usesLeft(ps, white, id);
       if (miss > gap) { gap = miss; best = id; }
     });
+    scan(true);
+    if (!best) scan(false);
     if (best) {
       ps.uses[s][best] = usesLeft(ps, white, best) + 1;
-      info.fx.push({ t: "vamp", id: best });
       info.notes.push({ id: "vampirism", white, text: "Vampirism gave back a charge of " + BYID[best].name });
-    }
+    } else info.notes.push({ id: "vampirism", white, text: "Vampirism had nothing to refill" });
+    info.fx.push({ t: "vamp", id: best || "" });
   }
   function resolve(g, ps, info) {
     for (const r of info.removed) {

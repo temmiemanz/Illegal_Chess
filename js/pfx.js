@@ -208,7 +208,7 @@ window.ICPfx = (function () {
     const nd = nz.getChannelData(0); for (let i = 0; i < nl; i++) nd[i] = Math.random() * 2 - 1;
     return ac;
   }
-  const PA = { m4a: "assets/purple.m4a?v=26", mp3: "assets/purple.mp3?v=26" };
+  const PA = { m4a: "assets/purple.m4a?v=28", mp3: "assets/purple.mp3?v=28" };
   let paBuf = null, paTry = null, paOn = false;
   function loadPA() {
     if (paBuf) return Promise.resolve(paBuf);
@@ -234,6 +234,26 @@ window.ICPfx = (function () {
         try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade); src.stop(t + fade + 0.05); } catch (e) {}
       }
     };
+  }
+  const TWA = { m4a: "assets/theworld.m4a?v=28", mp3: "assets/theworld.mp3?v=28" };
+  let twBuf = null, twTry = null;
+  function loadTW() {
+    if (twBuf) return Promise.resolve(twBuf);
+    if (twTry) return twTry;
+    const c = A();
+    if (!c) return Promise.resolve(null);
+    const get = u => fetch(u).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((res, rej) => { const p = c.decodeAudioData(b, res, rej); if (p && p.catch) p.catch(rej); }));
+    twTry = get(TWA.m4a).catch(() => get(TWA.mp3)).then(b => { twBuf = b; return b; }).catch(() => { twTry = null; return null; });
+    return twTry;
+  }
+  function playTW() {
+    const c = A();
+    if (!c || !twBuf) return null;
+    const src = c.createBufferSource(); src.buffer = twBuf;
+    const g = c.createGain(); g.gain.value = 1;
+    src.connect(g); g.connect(c.destination);
+    src.start();
+    return src;
   }
   function out(n, wet) { n.connect(master); if (wet) { const s = ac.createGain(); s.gain.value = wet; n.connect(s); s.connect(rev); } }
   function osc(type, f0, f1, at, dur, vol, wet, atk) {
@@ -387,9 +407,11 @@ window.ICPfx = (function () {
   async function cutsceneTimeStop(m, white, ctx) {
     if (!(await stage())) return;
     const bb = boardBox(ctx), W = window.innerWidth, H = window.innerHeight, R = Math.max(W, H);
-    const rad = bb.s * 0.3, D = 4.4;
+    await Promise.race([loadTW(), new Promise(r => setTimeout(r, 3000))]);
+    const rad = bb.s * 0.3, D = twBuf && A() ? 2.0 : 4.4;
     begin();
-    SND.tsBuild(D);
+    const wa = playTW();
+    if (!wa) SND.tsBuild(D);
     const lift = veil(0x000000, 0.5, 1.2);
     const rays = new PIXI.Graphics(); rays.blendMode = "add"; rays.x = bb.x; rays.y = bb.y; world.addChild(rays);
     const dial = new PIXI.Container(); dial.x = bb.x; dial.y = bb.y; dial.alpha = 0; world.addChild(dial);
@@ -419,7 +441,7 @@ window.ICPfx = (function () {
       if (Math.random() < 0.25 + n * 0.6) { const a = Math.random() * Math.PI * 2, r = rad * rnd(1.7, 3); spark(bb.x + Math.cos(a) * r, bb.y + Math.sin(a) * r, -Math.cos(a) * r * 1.3, -Math.sin(a) * r * 1.3, 0.7, 0.26, 0xffffff, 0); }
       if (n - lastShake > 0.1) { lastShake = n; shake(1.5 + n * 7, 0.2); }
     }, { e: "lin" });
-    SND.tsLock();
+    if (!wa) SND.tsLock();
     invFlash(180);
     flash(0xffffff, 1, 0.55);
     shake(24, 0.8);
@@ -435,6 +457,76 @@ window.ICPfx = (function () {
     await wait(0.6);
     delete filt.shock; world.filters = null;
     end();
+  }
+
+  async function cutsceneStrike(m, white, ctx) {
+    if (!(await stage())) return;
+    await loadImgs();
+    const a = center(ctx.rect(m.from)), b = center(ctx.rect(m.to)), w0 = ctx.rect(m.to).w;
+    const ang = Math.atan2(b.y - a.y, b.x - a.x), ux = Math.cos(ang), uy = Math.sin(ang);
+    begin(); clip(ctx);
+    try {
+      if (m.pw === "spearhead") {
+        SND.pierce();
+        const h = w0 * 1.25, reach = h * 0.7071, sp = imgSprite("spear", h);
+        const hit = () => {
+          ctx.vanish(m.to);
+          flash(0xffffff, 0.1, 0.12);
+          ring(b.x, b.y, 0xffffff, 8, w0 * 1.6, 0.45, 1);
+          burst(b.x, b.y, 22, 0xffffff, 380, 0.5, 0.3, 0);
+          for (let k = 0; k < 8; k++) streak(b.x, b.y, b.x + Math.cos(ang + rnd(-0.9, 0.9)) * w0 * rnd(0.8, 1.6), b.y + Math.sin(ang + rnd(-0.9, 0.9)) * w0 * rnd(0.8, 1.6), 0xdff4ff, 5, 0.22);
+          shake(8, 0.3);
+        };
+        if (sp) {
+          sp.rotation = ang + Math.PI * 0.75; sp.alpha = 0;
+          const c0x = a.x - ux * w0 * 0.1, c0y = a.y - uy * w0 * 0.1, c1x = a.x - ux * w0 * 0.55, c1y = a.y - uy * w0 * 0.55;
+          const c2x = b.x - ux * reach * 0.8, c2y = b.y - uy * reach * 0.8;
+          await tw(0.18, (e, n) => { sp.x = c0x + (c1x - c0x) * e; sp.y = c0y + (c1y - c0y) * e; sp.alpha = Math.min(1, n * 4); }, { e: "out" });
+          await tw(0.11, e => { sp.x = c1x + (c2x - c1x) * e; sp.y = c1y + (c2y - c1y) * e; streak(sp.x - ux * reach, sp.y - uy * reach, sp.x + ux * reach * 0.6, sp.y + uy * reach * 0.6, 0xffffff, 6, 0.1); }, { e: "in" });
+          hit();
+          await tw(0.3, (e, n) => { sp.x = c2x + rnd(-1.5, 1.5) * (1 - n); sp.y = c2y + rnd(-1.5, 1.5) * (1 - n); }, { e: "lin" });
+          await tw(0.2, (e, n) => { sp.alpha = 1 - n; sp.x = c2x + ux * w0 * 0.3 * e; sp.y = c2y + uy * w0 * 0.3 * e; }, { e: "lin" });
+          if (!sp.destroyed) sp.destroy();
+        } else { streak(a.x, a.y, b.x, b.y, 0xffffff, 18, 0.3); await wait(0.25); hit(); await wait(0.3); }
+      } else if (m.pw === "hypergamy") {
+        SND.evil();
+        const sp = imgSprite("hyper", w0 * 1.4);
+        const hit = () => {
+          ctx.vanish(m.to);
+          flash(0xd0388f, 0.2, 0.2);
+          ring(b.x, b.y, 0xd0388f, 10, w0 * 1.9, 0.5, 1);
+          burst(b.x, b.y, 22, 0xd0388f, 340, 0.6, 0.34, 0);
+          pulse(b.x, b.y, 0xd0388f, 3, 0.7, 0.6);
+          shake(9, 0.3);
+        };
+        if (sp) {
+          const T = 0.38, bs = sp.baseScale, ar = Math.hypot(b.x - a.x, b.y - a.y);
+          sp.x = a.x; sp.y = a.y; sp.scale.set(bs * 0.5);
+          await tw(T, (e, n) => { sp.x = a.x + (b.x - a.x) * e; sp.y = a.y + (b.y - a.y) * e - Math.sin(n * Math.PI) * Math.min(ar * 0.25, w0 * 1.2); sp.rotation = e * Math.PI * 6; sp.scale.set(bs * (0.5 + 0.6 * e)); }, { e: "in" });
+          hit(); sp.rotation = 0.18;
+          await tw(0.35, (e, n) => { sp.x = b.x + rnd(-2, 2) * (1 - n); sp.y = b.y + rnd(-2, 2) * (1 - n); }, { e: "lin" });
+          await tw(0.22, (e, n) => { sp.alpha = 1 - n; sp.scale.set(sp.baseScale * (1.1 + 0.2 * e)); }, { e: "lin" });
+          if (!sp.destroyed) sp.destroy();
+        } else { streak(a.x, a.y, b.x, b.y, 0xd0388f, 18, 0.3); await wait(0.25); hit(); await wait(0.3); }
+      } else {
+        SND.cannon();
+        const dist = Math.hypot(b.x - a.x, b.y - a.y), T = Math.min(0.42, Math.max(0.2, dist / 1900));
+        pulse(a.x, a.y, 0xff6a2a, 2.6, 0.9, 0.4); burst(a.x, a.y, 16, 0xff6a2a, 300, 0.4, 0.34, 0);
+        const ball = imgSprite("ball", w0 * 0.6);
+        if (ball) {
+          let lx = a.x, ly = a.y;
+          await tw(T, (e, n) => {
+            ball.x = a.x + (b.x - a.x) * e; ball.y = a.y + (b.y - a.y) * e - Math.sin(n * Math.PI) * w0 * 0.35;
+            ball.rotation = e * Math.PI * 7; ball.scale.set(ball.baseScale * (1 + 0.35 * Math.sin(n * Math.PI)));
+            streak(lx, ly, ball.x, ball.y, 0xffb070, w0 * 0.22, 0.14); lx = ball.x; ly = ball.y;
+          }, { e: "lin" });
+          if (!ball.destroyed) ball.destroy();
+        } else { streak(a.x, a.y, b.x, b.y, 0xffffff, 12, 0.22, { grow: 3 }); await wait(0.2); }
+        ctx.vanish(m.to);
+        burst(b.x, b.y, 40, 0xff6a2a, 480, 0.8, 0.5, 120); pulse(b.x, b.y, 0xffffff, 3.4, 0.95, 0.5); ring(b.x, b.y, 0xff6a2a, 10, w0 * 2.8, 0.55, 1); shake(14, 0.45);
+        await wait(0.45);
+      }
+    } finally { end(); }
   }
 
   function mix(c1, c2, k) {
@@ -559,8 +651,30 @@ window.ICPfx = (function () {
     return o;
   }
 
-  const PV = { mp4: "assets/purple.mp4?v=26", webm: "assets/purple.webm?v=26", orb: "assets/orb.webp?v=26" };
+  const PV = { mp4: "assets/purple.mp4?v=28", webm: "assets/purple.webm?v=28", orb: "assets/orb.webp?v=28" };
   let orbTex = null, orbTry = false;
+  const IMG = { hyper: "assets/hyper.webp?v=28", spear: "assets/spear.png?v=28", ball: "assets/ball.webp?v=28", radio: "assets/radio.webp?v=28" };
+  let imgT = null, imgTry = null;
+  function loadImgs() {
+    if (imgT) return Promise.resolve(imgT);
+    if (imgTry) return imgTry;
+    imgTry = Promise.all(Object.keys(IMG).map(k => Promise.resolve().then(() => PIXI.Assets.load(IMG[k])).then(t => [k, t]).catch(() => [k, null]))).then(a => {
+      imgT = {};
+      a.forEach(x => { imgT[x[0]] = x[1]; });
+      if (imgT.spear && imgT.spear.source) imgT.spear.source.scaleMode = "nearest";
+      return imgT;
+    });
+    return imgTry;
+  }
+  function imgSprite(k, h) {
+    if (!imgT || !imgT[k]) return null;
+    const s = new PIXI.Sprite(imgT[k]);
+    s.anchor.set(0.5);
+    s.scale.set(h / imgT[k].height);
+    s.baseScale = s.scale.x;
+    world.addChild(s);
+    return s;
+  }
   function loadOrb() {
     if (orbTex || orbTry) return Promise.resolve(orbTex);
     orbTry = true;
@@ -669,7 +783,7 @@ window.ICPfx = (function () {
       line.forEach(s => {
         if (e.van[s]) return;
         const c = center(ctx.rect(s));
-        if (Math.hypot(c.x - x, c.y - y) <= sz * 0.95) {
+        if (Math.hypot(c.x - x, c.y - y) <= sz * 0.5 || (x - c.x) * dx + (y - c.y) * dy > 0) {
           e.van[s] = 1; ctx.vanish(s); if (ctx.grey) ctx.grey([s], 10);
           for (let k = 0; k < 10; k++) spark(c.x, c.y, rnd(-340, 340), rnd(-340, 340), 0.45, 0.12, k % 2 ? 0xd9b6ff : 0xffffff, 0, { layer: fxL });
           if (cb) cb(c, s);
@@ -1023,28 +1137,27 @@ window.ICPfx = (function () {
   function post(info, m, white, ctx) {
     if (!enabled() || !info) return;
     const fxs = info.fx || [];
-    init().then(ok => {
+    init().then(ok => ok ? loadImgs().then(() => ok) : ok).then(ok => {
       if (!ok) return;
       const pw = m && m.pw;
       let any = false, began = false;
       const bg = () => { if (!began) { began = true; begin(); clip(ctx); } };
       const at = s => center(ctx.rect(s));
       try {
-        if (pw === "spearhead" || pw === "hypergamy") {
-          const a = at(m.from), b = at(m.to);
-          const col = pw === "spearhead" ? 0xffffff : 0xd0388f;
+        if (pw === "spearhead" || pw === "hypergamy" || pw === "cannon") {
           bg(); any = true;
-          if (pw === "spearhead") SND.pierce(); else SND.evil();
-          streak(a.x, a.y, b.x, b.y, col, 18, 0.3);
-          ring(b.x, b.y, col, 10, ctx.rect(m.to).w * 1.4, 0.5, 1, 0.1);
-          burst(b.x, b.y, 22, col, 360, 0.6, 0.34, 0);
-          if (pw === "hypergamy") { pulse(b.x, b.y, 0xd0388f, 3, 0.7, 0.6); }
-          shake(5, 0.25);
         } else if (pw === "bankai") {
-          const a = at(m.from), b = at(m.to); bg(); any = true; SND.swish();
-          burst(a.x, a.y, 14, 0xdff0ff, 240, 0.5, 0.14, 0);
-          burst(b.x, b.y, 16, 0xffffff, 300, 0.5, 0.16, 0);
-          ring(b.x, b.y, 0xffffff, 6, ctx.rect(m.to).w * 1.1, 0.3, 0.6, 0.05);
+          const a = at(m.from), b = at(m.to), w0 = ctx.rect(m.to).w; bg(); any = true; SND.swish();
+          flash(0x8fdcff, 0.38, 0.4);
+          pulse(b.x, b.y, 0x2f86ff, w0 * 7 / 256, 0.95, 0.7);
+          pulse(b.x, b.y, 0xd6f6ff, w0 * 3 / 256, 0.95, 0.4);
+          streak(a.x, a.y, b.x, b.y, 0x6fc4ff, w0 * 0.34, 0.26);
+          burst(a.x, a.y, 14, 0xdff0ff, w0 * 4, 0.5, 0.1, 0);
+          burst(b.x, b.y, 30, 0x9fe0ff, w0 * 7, 0.6, 0.1, 0);
+          ring(b.x, b.y, 0xe4f9ff, w0 * 0.4, w0 * 4.6, 0.55, 0.9);
+          ring(b.x, b.y, 0x3ea6ff, w0 * 0.3, w0 * 6.5, 0.8, 0.75, 0.08);
+          for (let k = 0; k < 40; k++) { const r0 = rnd(0, w0 * 1.1), an = rnd(0, 6.28); spark(b.x + Math.cos(an) * r0, b.y + Math.sin(an) * r0, rnd(-30, 30), rnd(-70, -190), rnd(0.8, 1.6), rnd(0.03, 0.07), k % 3 ? 0xaee6ff : 0xffffff, 0); }
+          shake(6, 0.28);
         } else if (pw === "advance") {
           bg(); any = true; SND.march();
           info.moved.forEach((mm, i) => { const b = at(mm.to); for (let k = 0; k < 3; k++) spark(b.x + rnd(-8, 8), b.y + 10, 0, -240 - k * 40, 0.55, 0.45, 0x8ac24a, 0); ring(b.x, b.y, 0x8ac24a, 6, ctx.rect(mm.to).w * 0.9, 0.4, 0.8, i * 0.03); });
@@ -1071,13 +1184,17 @@ window.ICPfx = (function () {
           burst(b.x, b.y, 34, 0x9a8f78, 300, 0.9, 0.45, 160);
           info.removed.forEach(r => { const c = at(r.sq); burst(c.x, c.y, 10, 0xd9d2c0, 220, 0.5, 0.3, 120); });
           shake(10, 0.4);
-        } else if (pw === "cannon") {
-          const a = at(m.from), b = at(m.to); bg(); any = true; SND.cannon();
-          pulse(a.x, a.y, 0xff6a2a, 2.6, 0.9, 0.4); burst(a.x, a.y, 16, 0xff6a2a, 300, 0.4, 0.34, 0);
-          streak(a.x, a.y, b.x, b.y, 0xffffff, 12, 0.22, { grow: 3 });
-          setTimeout(() => { burst(b.x, b.y, 40, 0xff6a2a, 480, 0.8, 0.5, 120); pulse(b.x, b.y, 0xffffff, 3.4, 0.95, 0.5); ring(b.x, b.y, 0xff6a2a, 10, ctx.rect(m.to).w * 2.8, 0.55, 1); shake(14, 0.45); }, 200);
         } else if (pw === "airdrop") {
           bg(); any = true; info.removed = info.removed || [];
+          [m.to, m.to2].forEach((sq, i) => {
+            if (sq === undefined || sq < 0) return;
+            const b = at(sq), w0 = ctx.rect(sq).w, r = imgSprite("radio", w0 * 0.78);
+            if (!r) return;
+            r.alpha = 0; r.rotation = -0.24;
+            tw(0.34, (e, n) => { r.x = b.x; r.y = b.y - (1 - e) * w0 * 4.5; r.alpha = Math.min(1, n * 5); r.rotation = -0.24 + (1 - e) * 0.9; }, { e: "in", delay: i * 0.12 })
+              .then(() => { ring(b.x, b.y, 0x9fdcff, 6, w0 * 1.5, 0.45, 0.9); burst(b.x, b.y, 12, 0xdfeeff, 200, 0.4, 0.3, 80); shake(4, 0.15); return tw(0.18, (e, n) => { r.alpha = 1 - n; }, { e: "lin" }); })
+              .then(() => { if (!r.destroyed) r.destroy(); });
+          });
         }
         fxs.forEach(f => {
           if (f.t === "drop") {
@@ -1175,17 +1292,17 @@ window.ICPfx = (function () {
     }
   }
 
-  function warm() { if (enabled()) init(); }
+  function warm() { if (enabled()) init().then(ok => { if (ok) loadImgs(); }); }
 
   return {
-    enabled, setEnabled, warm, warmPw(id) { if (enabled() && id === "purple") { prefetchPurple(); loadPA(); } }, post, world: world_,
+    enabled, setEnabled, warm, warmPw(id) { if (enabled() && id === "purple") { prefetchPurple(); loadPA(); } else if (enabled() && id === "timestop") loadTW(); }, post, world: world_,
     pre(m, white, ctx) {
       if (!enabled()) return Promise.resolve();
-      const fn = m.pw === "timestop" ? cutsceneTimeStop : m.pw === "purple" ? cutscenePurple : null;
+      const fn = m.pw === "timestop" ? cutsceneTimeStop : m.pw === "purple" ? cutscenePurple : (m.pw === "spearhead" || m.pw === "hypergamy" || m.pw === "cannon") ? cutsceneStrike : null;
       if (!fn) return Promise.resolve();
       live = [];
       return Promise.race([fn(m, white, ctx), new Promise(r => setTimeout(r, 40000))]).catch(() => {}).then(() => { live = null; });
     },
-    hasPre(id) { return enabled() && (id === "timestop" || id === "purple"); }
+    hasPre(id) { return enabled() && (id === "timestop" || id === "purple" || id === "spearhead" || id === "hypergamy" || id === "cannon"); }
   };
 })();

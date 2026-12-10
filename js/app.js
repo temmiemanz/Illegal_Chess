@@ -281,7 +281,7 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=26");
+      worker = new Worker("js/worker.js?v=28");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId, P.anyLoad(ps)); };
     } catch (err) { worker = null; }
@@ -377,6 +377,8 @@
     const seen = {};
     const st = viewState();
     const live = isLive();
+    const lp = plies.length ? plies[plies.length - 1] : null;
+    const auraSq = live && lp && lp.pw === "bankai" ? lp.mv.to : -1;
     for (let s = 0; s < 64; s++) {
       const p = st.sq[s];
       if (p === 0) continue;
@@ -389,8 +391,27 @@
       el.style.left = (x * 12.5) + "%";
       el.style.top = (y * 12.5) + "%";
       el.dataset.sq = s;
+      auraSync(el, s === auraSq);
     }
     for (const k in pieceEls) { if (!seen[k]) { pieceEls[k].remove(); delete pieceEls[k]; } }
+  }
+  function auraSync(el, want) {
+    let ae = el.querySelector(".bka");
+    el.classList.toggle("bk", want);
+    if (want) {
+      if (!ae) {
+        ae = document.createElement("span");
+        ae.className = "bka";
+        let h = "<b></b>";
+        for (let i = 0; i < 16; i++) h += "<i style='--x:" + (22 + ((i * 37) % 56)) + "%;--d:" + (-(i * 0.29) % 2).toFixed(2) + "s;--s:" + (0.7 + (i % 3) * 0.3).toFixed(2) + "'></i>";
+        ae.innerHTML = h;
+        el.appendChild(ae);
+        requestAnimationFrame(() => requestAnimationFrame(() => ae.classList.add("on")));
+      } else ae.classList.remove("off"), ae.classList.add("on");
+    } else if (ae && !ae.classList.contains("off")) {
+      ae.classList.remove("on"); ae.classList.add("off");
+      later(() => { if (ae.parentNode) ae.remove(); }, 1100);
+    }
   }
 
   function renderHighlights() {
@@ -420,7 +441,7 @@
       }
     }
     if (isLive()) {
-      ps.drops.forEach(d => { const h = addHl(d.sq, "mark"); h.innerHTML = "<b>" + d.t + "</b>"; });
+      ps.drops.forEach(d => { const h = addHl(d.sq, "mark"); h.innerHTML = "<img src='assets/radio.webp?v=28' alt='' draggable='false'>"; });
       if (armed) armedMarks().forEach(m => addHl(m[0], m[1]));
     }
     if ((!gameOver || !isLive()) && (isLive() ? P.inCheckPw(st, ps, st.wtm) : E.inCheck(st, st.wtm))) {
@@ -592,7 +613,7 @@
       const pd = P.BYID[m.pw];
       let extra = "";
       if (m.pw === "purple") extra = ". " + info.removed.length + (info.removed.length === 1 ? " piece" : " pieces") + " erased";
-      else if (m.pw === "timestop") extra = ". Time stopped. Only the king can move for 2 turns";
+      else if (m.pw === "timestop") extra = ". The World stops time. Only the king can move for 2 turns";
       else if (info.removed.length) extra = ". " + info.removed.length + (info.removed.length === 1 ? " piece" : " pieces") + " taken";
       addLog("<b>" + who(white) + "</b> used " + pd.name + extra, RCOL[pd.rarity]);
     }
@@ -706,7 +727,7 @@
     }
     if (act) applyHuman(act);
   }
-  const NOW_TEXT = { advance: "Advance: every pawn that can step forward will.", timestop: "Time Stop: freeze everything for 2 turns? Only your king can move." };
+  const NOW_TEXT = { advance: "Advance: every pawn that can step forward will.", timestop: "The World: freeze everything for 2 turns? Only your king can move." };
   function renderBanner() {
     if (!armed || !humanToMove()) { bslot.innerHTML = ""; return; }
     const a = armed, p = P.BYID[a.id];
@@ -1045,6 +1066,7 @@
     const bl = mode === "local" ? {} : C.BOTS[botIndex].pw, hl = mode === "local" ? {} : Save.loadout();
     ps = P.newState(game, humanWhite ? hl : bl, humanWhite ? bl : hl);
     try { if (P.has(ps, true, "purple") || P.has(ps, false, "purple")) Fxp.warmPw("purple"); } catch (e) {}
+    try { if (P.has(ps, true, "timestop") || P.has(ps, false, "timestop")) Fxp.warmPw("timestop"); } catch (e) {}
     resetLog();
     addLog("Game started" + (mode === "local" ? "" : " against " + ROSTER[botIndex][0]));
     gen++;
@@ -1238,7 +1260,7 @@
     function init() {
       if (w || inline) return Promise.resolve();
       try {
-        w = new Worker("js/worker.js?v=26");
+        w = new Worker("js/worker.js?v=28");
         w.onmessage = e => { const j = jobs[e.data.id]; if (j) { delete jobs[e.data.id]; j(e.data.analysis); } };
         w.onerror = () => { w = null; inline = true; Object.keys(jobs).forEach(k => { const j = jobs[k]; delete jobs[k]; j(undefined); }); };
       } catch (e) { w = null; inline = true; }

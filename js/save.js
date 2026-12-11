@@ -73,7 +73,7 @@
       streak: { last: "", n: 0 },
       ach: {},
       owned: { theme: ["green"], title: [], pw: [] },
-      eq: { theme: "green", title: "", pw: {} },
+      eq: { theme: "green", title: "", pw: root.ICPowers.normLoad({}) },
       fresh: { learn: [], inv: [] },
       elo: { r: 800, n: 0, peak: 800 }
     };

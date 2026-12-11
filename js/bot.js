@@ -4,8 +4,8 @@
   const ABS = E.ABS;
 
   const INF = 1000000, MATE = 900000, MAXPLY = 64;
-  const VALUE = [0, 100, 320, 330, 500, 900, 0];
-  const PHASE = [0, 0, 1, 1, 2, 4, 0];
+  const VALUE = [0, 100, 320, 330, 500, 900, 0, 0, 0, 0, 0];
+  const PHASE = [0, 0, 1, 1, 2, 4, 0, 0, 0, 0, 0];
   const VAR = root.ICVariants || { list: [], byId: {} };
   const VPST = {};
   const ANCHOR = [[0, 0], [2, 100], [5.25, 320], [8.75, 340], [14, 500], [22.75, 900], [40, 1500]];

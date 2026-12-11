@@ -208,7 +208,7 @@ window.ICPfx = (function () {
     const nd = nz.getChannelData(0); for (let i = 0; i < nl; i++) nd[i] = Math.random() * 2 - 1;
     return ac;
   }
-  const PA = { m4a: "assets/purple.m4a?v=28", mp3: "assets/purple.mp3?v=28" };
+  const PA = { m4a: "assets/purple.m4a?v=29", mp3: "assets/purple.mp3?v=29" };
   let paBuf = null, paTry = null, paOn = false;
   function loadPA() {
     if (paBuf) return Promise.resolve(paBuf);
@@ -235,7 +235,7 @@ window.ICPfx = (function () {
       }
     };
   }
-  const TWA = { m4a: "assets/theworld.m4a?v=28", mp3: "assets/theworld.mp3?v=28" };
+  const TWA = { m4a: "assets/theworld.m4a?v=29", mp3: "assets/theworld.mp3?v=29" };
   let twBuf = null, twTry = null;
   function loadTW() {
     if (twBuf) return Promise.resolve(twBuf);
@@ -651,9 +651,9 @@ window.ICPfx = (function () {
     return o;
   }
 
-  const PV = { mp4: "assets/purple.mp4?v=28", webm: "assets/purple.webm?v=28", orb: "assets/orb.webp?v=28" };
+  const PV = { mp4: "assets/purple.mp4?v=29", webm: "assets/purple.webm?v=29", orb: "assets/orb.webp?v=29" };
   let orbTex = null, orbTry = false;
-  const IMG = { hyper: "assets/hyper.webp?v=28", spear: "assets/spear.png?v=28", ball: "assets/ball.webp?v=28", radio: "assets/radio.webp?v=28" };
+  const IMG = { hyper: "assets/hyper.webp?v=29", spear: "assets/spear.png?v=29", ball: "assets/ball.webp?v=29", radio: "assets/radio.webp?v=29" };
   let imgT = null, imgTry = null;
   function loadImgs() {
     if (imgT) return Promise.resolve(imgT);
@@ -1211,6 +1211,36 @@ window.ICPfx = (function () {
             ring(b.x, b.y, 0x9fdcff, 8, sz * 1.6, 0.6, 1);
             for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; streak(b.x + Math.cos(a) * sz * 1.3, b.y + Math.sin(a) * sz * 1.3, b.x, b.y, 0xbfe9ff, 6, 0.35, {}); }
             burst(b.x, b.y, 18, 0xbfe9ff, 200, 0.7, 0.3, 40);
+          } else if (f.t === "tower" || f.t === "ele") {
+            const cs = f.t === "tower" ? f.cells : [f.o, f.o + 1, f.o + 8, f.o + 9];
+            const pts = cs.map(q => at(q)), cx = pts.reduce((n, p) => n + p.x, 0) / 4, cy = pts.reduce((n, p) => n + p.y, 0) / 4, sz = ctx.rect(cs[0]).w;
+            bg(); any = true; f.t === "tower" ? SND.clang() : SND.stomp();
+            ring(cx, cy, f.t === "tower" ? 0xdfe8ff : 0xd9c9a0, 8, sz * 3.2, 0.6, 1); ring(cx, cy, 0xffffff, 6, sz * 2.2, 0.45, 0.8, 0.08);
+            burst(cx, cy, 30, f.t === "tower" ? 0xcfd8f0 : 0xb8a888, 300, 0.8, 0.4, 140);
+            shake(f.t === "tower" ? 9 : 7, 0.35);
+          } else if (f.t === "towerend") {
+            const pts = f.cells.map(q => at(q)), cx = pts.reduce((n, p) => n + p.x, 0) / 4, cy = pts.reduce((n, p) => n + p.y, 0) / 4, sz = ctx.rect(f.cells[0]).w;
+            bg(); any = true; SND.hit(0.5);
+            burst(cx, cy, 24, 0xb9bfd0, 260, 0.7, 0.4, 160); ring(cx, cy, 0xffffff, 8, sz * 2.4, 0.4, 0.7);
+          } else if (f.t === "mahsummon") {
+            const b = at(f.sq), sz = ctx.rect(f.sq).w;
+            bg(); any = true; SND.drain();
+            flash(0x2a1a4a, 0.5, 0.5);
+            pulse(b.x, b.y, 0x8a5cff, sz * 5 / 128, 0.9, 0.9); ring(b.x, b.y, 0xc6a8ff, 8, sz * 4.5, 0.8, 1); ring(b.x, b.y, 0x6a3cff, 6, sz * 3, 0.6, 0.8, 0.1);
+            burst(b.x, b.y, 40, 0xb18cff, 300, 0.9, 0.4, -60); shake(10, 0.45);
+          } else if (f.t === "snailspawn") {
+            const b = at(f.sq), sz = ctx.rect(f.sq).w;
+            bg(); any = true; SND.grow();
+            ring(b.x, b.y, 0x8fe08a, 6, sz * 1.8, 0.6, 1); burst(b.x, b.y, 18, 0xbff5b0, 200, 0.7, 0.3, 40);
+          } else if (f.t === "snaileat" || f.t === "snaildie") {
+            const b = at(f.sq), sz = ctx.rect(f.sq).w;
+            bg(); any = true; SND.hit(0.5);
+            ring(b.x, b.y, 0xbff5b0, 6, sz * 2, 0.5, 1); burst(b.x, b.y, 22, 0x9fe08a, 240, 0.7, 0.3, 80);
+          } else if (f.t === "thorns") {
+            const b = at(f.sq), sz = ctx.rect(f.sq).w;
+            bg(); any = true; SND.hit(0.7);
+            for (let i = 0; i < 10; i++) { const an = i * Math.PI / 5; streak(b.x, b.y, b.x + Math.cos(an) * sz * 1.3, b.y + Math.sin(an) * sz * 1.3, 0xe86a8a, 5, 0.3, {}); }
+            ring(b.x, b.y, 0xe86a8a, 6, sz * 1.8, 0.5, 1); burst(b.x, b.y, 20, 0xff9ab0, 260, 0.6, 0.3, 80);
           } else if (f.t === "vamp") {
             const q = info.to >= 0 ? at(info.to) : null;
             if (q) {

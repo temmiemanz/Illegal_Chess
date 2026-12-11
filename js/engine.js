@@ -299,7 +299,7 @@
         default: if (VAR.byId[type]) variantMoves(g, s, f, r, white, VAR.byId[type], out);
       }
     }
-    return out;
+    return g.hasVar ? out.filter(m => ABS(g.sq[m.to]) < 7) : out;
   }
 
   function variantMoves(g, s, f, r, white, d, out) {

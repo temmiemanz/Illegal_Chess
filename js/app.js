@@ -9,13 +9,17 @@
   const BOT_ART = C.BOTS.map(b => b.art);
   const GLYPH = { 1: "wp", 2: "wn", 3: "wb", 4: "wr", 5: "wq", 6: "wk" };
   const ART = window.ICPIECES || {};
+  ART.snail = "assets/snail.webp?v=29";
+  ART.wheel = "assets/wheel.webp?v=29";
   function code(p) {
+    if (ABS(p) === 9) return "snail";
+    if (ABS(p) === 10) return "wheel";
     const c = GLYPH[ABS(p)];
     return p > 0 ? c : "b" + c.slice(1);
   }
   function img(p) { return ART[code(p)] || ""; }
 
-  const SCALE = { 1: 0.74, 2: 0.84, 3: 0.86, 4: 0.8, 5: 0.92, 6: 0.94 };
+  const SCALE = { 1: 0.74, 2: 0.84, 3: 0.86, 4: 0.8, 5: 0.92, 6: 0.94, 9: 0.9, 10: 0.9 };
   const BOLT = "<svg viewBox='0 0 24 24'><path d='M13 2L4 14h6l-1 8 9-12h-6z'/></svg>";
   const SHLD = "<svg viewBox='0 0 24 24'><path d='M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z'/></svg>";
   function gemHtml(p) { return "<span class='gem' style='--gc:" + RCOL[p.rarity] + "'>" + (p.kind === "passive" ? SHLD : BOLT) + "</span>"; }
@@ -158,6 +162,34 @@
       castle() { if (!playFile("castle")) { wood(0, 0.5, 250); wood(0.16, 0.5, 290); } },
       check() { if (!playFile("move-check")) { wood(0, 0.55, 230); tone(0.05, 740, 0.22, 0.08, "sine"); } },
       promote() { if (!playFile("promote")) { wood(0, 0.5, 250); [523, 659, 784, 1047].forEach((f, i) => tone(0.08 + i * 0.07, f, 0.2, 0.09)); } },
+      wheel() {
+        const c = get(); if (!c || muted) return;
+        for (let i = 0; i < 5; i++) {
+          const t = c.currentTime + i * 0.075;
+          const n = c.createBufferSource(), hp = c.createBiquadFilter(), ng = c.createGain();
+          n.buffer = noiseBuf(c, 0.025, 3);
+          hp.type = "highpass"; hp.frequency.value = 3000;
+          ng.gain.value = 0.5;
+          n.connect(hp); hp.connect(ng); ng.connect(c.destination); n.start(t);
+          const o = c.createOscillator(), g = c.createGain();
+          o.type = "square";
+          o.frequency.setValueAtTime(900 + i * 70, t);
+          o.frequency.exponentialRampToValueAtTime(420 + i * 40, t + 0.04);
+          g.gain.setValueAtTime(0.09, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+          o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.06);
+        }
+        const t2 = c.currentTime + 0.4;
+        [[1318, 0.5], [1976, 0.4], [2637, 0.3]].forEach(p => {
+          const o = c.createOscillator(), g = c.createGain();
+          o.type = "sine"; o.frequency.value = p[0];
+          g.gain.setValueAtTime(0.0001, t2);
+          g.gain.exponentialRampToValueAtTime(0.1, t2 + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.001, t2 + p[1]);
+          o.connect(g); g.connect(c.destination); o.start(t2); o.stop(t2 + p[1] + 0.02);
+        });
+        wood(0.4, 0.4, 130);
+      },
       start() { if (!playFile("game-start")) { wood(0, 0.45, 240); wood(0.13, 0.45, 280); } },
       win() { if (!playFile("game-end")) [523, 659, 784, 1047].forEach((f, i) => tone(i * 0.12, f, 0.35, 0.14)); },
       lose() { if (!playFile("game-end")) [392, 330, 262, 196].forEach((f, i) => tone(i * 0.16, f, 0.4, 0.14, "sine")); },
@@ -281,7 +313,7 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=28");
+      worker = new Worker("js/worker.js?v=29");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId, P.anyLoad(ps)); };
     } catch (err) { worker = null; }
@@ -355,7 +387,7 @@
     return row.filter(Boolean).map(id => P.BYID[id]);
   }
   function decorate(el, p, frozen) {
-    const list = mode === "teach" && !teachPw() ? [] : loadFor(p > 0, ABS(p));
+    const list = ABS(p) > 6 || (mode === "teach" && !teachPw()) || (p > 0) !== humanWhite ? [] : loadFor(p > 0, ABS(p));
     const free = !!ps.ts && ABS(p) === 6 && (p > 0 ? 0 : 1) === ps.ts.s;
     const sg = list.map(x => x.id).join(",") + (frozen ? "|f" : "") + (free ? "|k" : "");
     if (el.dataset.dec === sg) return;
@@ -382,11 +414,23 @@
     for (let s = 0; s < 64; s++) {
       const p = st.sq[s];
       if (p === 0) continue;
+      if (live && (ABS(p) === 7 || ABS(p) === 8)) continue;
       seen[s] = true;
       let el = pieceEls[s];
       if (!el) { el = document.createElement("div"); el.className = "pc born"; boardEl.appendChild(el); pieceEls[s] = el; }
+      if (ABS(p) >= 7) {
+        el.className = "pc " + (ABS(p) === 7 ? "blk" : ABS(p) === 8 ? "blk ele" : ABS(p) === 9 ? "snl" : "mh");
+        if (ABS(p) >= 9) setArt(el, p);
+        const { x, y } = xy(s);
+        el.style.left = (x * 12.5) + "%";
+        el.style.top = (y * 12.5) + "%";
+        el.dataset.sq = s;
+        if (ABS(p) === 10 && !el.querySelector(".msight")) { const ms = document.createElement("span"); ms.className = "msight"; el.insertBefore(ms, el.firstChild); }
+        continue;
+      }
       setArt(el, p);
       decorate(el, p, live && (mode !== "teach" || teachPw()) && !!P.frozenAt(ps, st, s));
+      el.classList.toggle("conf", live && !!P.seen(st, ps, humanWhite, s));
       const { x, y } = xy(s);
       el.style.left = (x * 12.5) + "%";
       el.style.top = (y * 12.5) + "%";
@@ -394,6 +438,50 @@
       auraSync(el, s === auraSq);
     }
     for (const k in pieceEls) { if (!seen[k]) { pieceEls[k].remove(); delete pieceEls[k]; } }
+    renderBig(live);
+  }
+  const bigEls = {};
+  function bigPlace(el, o, size) {
+    const a = xy(o), b = xy(o + 9);
+    el.style.left = (Math.min(a.x, b.x) * 12.5) + "%";
+    el.style.top = (Math.min(a.y, b.y) * 12.5) + "%";
+  }
+  function renderBig(live) {
+    const want = {};
+    if (live) {
+      ps.tw.forEach(w => {
+        const key = "t" + w.rk;
+        want[key] = 1;
+        let el = bigEls[key];
+        if (!el) {
+          el = document.createElement("div");
+          el.className = "big tw " + (w.side === 0 ? "wh" : "bl");
+          el.innerHTML = "<span class='tcirc'></span><img alt='' draggable='false' src='" + (ART[(w.side === 0 ? "w" : "b") + "r"] || "") + "'><b class='tnum'></b>";
+          boardEl.appendChild(el);
+          bigEls[key] = el;
+        }
+        const lo = w.cells.map(q => xy(q));
+        el.style.left = (Math.min.apply(null, lo.map(p => p.x)) * 12.5) + "%";
+        el.style.top = (Math.min.apply(null, lo.map(p => p.y)) * 12.5) + "%";
+        const n = el.querySelector(".tnum");
+        if (n.textContent !== String(w.t)) { n.textContent = w.t; n.classList.remove("pop"); void n.offsetWidth; n.classList.add("pop"); }
+      });
+      ps.cr.forEach((c, ci) => {
+        if (c.k !== "ele") return;
+        const ek = "e" + ci;
+        want[ek] = 1;
+        let el = bigEls[ek];
+        if (!el) {
+          el = document.createElement("div");
+          el.className = "big ele";
+          el.innerHTML = "<img alt='' draggable='false' src='assets/elephant.webp?v=29'>";
+          boardEl.appendChild(el);
+          bigEls[ek] = el;
+        }
+        bigPlace(el, c.o);
+      });
+    }
+    for (const k in bigEls) if (!want[k]) { const el = bigEls[k]; delete bigEls[k]; el.classList.add("gone"); setTimeout(() => el.remove(), 320); }
   }
   function auraSync(el, want) {
     let ae = el.querySelector(".bka");
@@ -441,7 +529,7 @@
       }
     }
     if (isLive()) {
-      ps.drops.forEach(d => { const h = addHl(d.sq, "mark"); h.innerHTML = "<img src='assets/radio.webp?v=28' alt='' draggable='false'>"; });
+      ps.drops.forEach(d => { const h = addHl(d.sq, "mark"); h.innerHTML = "<img src='assets/radio.webp?v=29' alt='' draggable='false'>"; });
       if (armed) armedMarks().forEach(m => addHl(m[0], m[1]));
     }
     if ((!gameOver || !isLive()) && (isLive() ? P.inCheckPw(st, ps, st.wtm) : E.inCheck(st, st.wtm))) {
@@ -450,7 +538,7 @@
     }
   }
 
-  function render() { Fxp.world(!!ps.ts && !gameOver && (mode !== "teach" || teachPw())); renderPieces(); renderHighlights(); updateCards(); markCurrent(); syncReviewBtn(); renderBanner(); renderPbar(); if (review) renderFb(); }
+  function render() { hideTip(); Fxp.world(!!ps.ts && !gameOver && (mode !== "teach" || teachPw())); renderPieces(); renderHighlights(); updateCards(); markCurrent(); syncReviewBtn(); renderBanner(); renderPbar(); if (review) renderFb(); }
 
   function updateCards() {
     const start = { 1: 8, 2: 2, 3: 2, 4: 2, 5: 1 };
@@ -484,7 +572,8 @@
     const host = document.getElementById("oppPw");
     if (!host) return;
     const ids = mode === "game" ? P.equippedIds(ps, !humanWhite) : [];
-    host.innerHTML = ids.map(id => { const p = P.BYID[id]; return "<span style='--rc:" + RCOL[p.rarity] + "' title='" + p.desc.replace(/'/g, "&#39;") + "'>" + p.name + "</span>"; }).join("");
+    const rs = ids.map(id => P.BYID[id].rarity).sort((a, b) => P.RRANK[a] - P.RRANK[b]);
+    host.innerHTML = rs.length ? "<em>Powers</em>" + rarPips(rs) : "";
   }
   function advStr(d) { return d > 0 ? " +" + d : ""; }
   function isTurn(white) { return !gameOver && isLive() && game.wtm === white; }
@@ -567,12 +656,26 @@
       FILE, RANK, OF
     };
   }
+  function handleFx(info) {
+    (info.fx || []).forEach(f => {
+      if (f.t === "wheel") {
+        Sound.wheel();
+        const el = pieceEls[f.sq];
+        if (el) {
+          const im = el.querySelector("img");
+          if (im) { const r = (+im.dataset.rot || 0) + 45; im.dataset.rot = r; im.style.transform = "rotate(" + r + "deg)"; }
+        }
+      } else if (f.t === "thorns") { Sound.capture(); }
+      else if (f.t === "tower" || f.t === "ele" || f.t === "mahsummon" || f.t === "snailspawn") Sound.boom();
+    });
+  }
   function playPly(m, done) {
     const run = () => {
       const w = game.wtm;
       const info = pushPly(m);
       selected = -1; legalSel = [];
       render();
+      handleFx(info);
       Fxp.post(info, m, w, fxCtx(m));
       done();
     };
@@ -586,7 +689,17 @@
   function applyHuman(m) {
     armed = null;
     if (mode === "teach") { applyTeachAct(m); return; }
+    if (m.pw && P.BYID[m.pw].free) { applyFreeAct(m); return; }
     playPly(m, afterPly);
+  }
+  function applyFreeAct(a) {
+    armed = null;
+    P.applyFree(game, ps, a);
+    selected = -1; legalSel = [];
+    const pd = P.BYID[a.pw];
+    addLog("<b>" + who(game.wtm) + "</b> used " + pd.name, RCOL[pd.rarity]);
+    Sound.notify();
+    render();
   }
   function afterPly() {
     const g0 = gen;
@@ -613,7 +726,11 @@
       const pd = P.BYID[m.pw];
       let extra = "";
       if (m.pw === "purple") extra = ". " + info.removed.length + (info.removed.length === 1 ? " piece" : " pieces") + " erased";
-      else if (m.pw === "timestop") extra = ". The World stops time. Only the king can move for 2 turns";
+      else if (m.pw === "timestop") extra = ". The World stops time. Only the king can move for 5 turns";
+      else if (m.pw === "tower") extra = ". A tower rises on " + E.sqName(Math.min(m.from, m.to)) + " and nearby";
+      else if (m.pw === "elephant") extra = ". An elephant appears";
+      else if (m.pw === "mahoraga") extra = ". Mahoraga takes the queen's place";
+      else if (m.pw === "snail") extra = ". A snail starts crawling on " + E.sqName(m.to);
       else if (info.removed.length) extra = ". " + info.removed.length + (info.removed.length === 1 ? " piece" : " pieces") + " taken";
       addLog("<b>" + who(white) + "</b> used " + pd.name + extra, RCOL[pd.rarity]);
     }
@@ -639,7 +756,7 @@
       info = P.playMove(game, ps, m);
       rec = m;
     }
-    if (mode === "game" && wasWhite === humanWhite) gameCaps += info.removed.filter(r => (r.pc > 0) !== wasWhite).length;
+    if (mode === "game" && wasWhite === humanWhite) gameCaps += info.removed.filter(r => !r.cr && (r.pc > 0) !== wasWhite).length;
     plies.push({ mv: rec, san, white: wasWhite, pw: m.pw || "" });
     snaps.push(game.toFen());
     keys.push(posKey(game) + "|" + P.sig(ps));
@@ -676,6 +793,8 @@
       if (a.pick) P.purpleLine(game, a.pick.from, a.pick.dx, a.pick.dy).forEach(q => out.push([q, "hit"]));
       else a.acts.forEach(x => out.push([x.to, "aim"]));
     } else if (a.aim === "two") a.picks.forEach(q => out.push([q, "aim"]));
+    else if (a.id === "elephant") P.cells4(a.acts[0].to).forEach(q => out.push([q, "aim"]));
+    else if (a.id === "mahoraga") out.push([a.from, "aim"]);
     else if (a.id === "advance") {
       const pawn = humanWhite ? 1 : -1, d = humanWhite ? 8 : -8;
       for (let q = 0; q < 64; q++) if (game.sq[q] === pawn && !P.frozenAt(ps, game, q) && game.sq[q + d] === 0) out.push([q, "aim"]);
@@ -684,7 +803,7 @@
       for (let q = 0; q < 64; q++) {
         const pc = game.sq[q];
         if (pc === 0 || (pc > 0) === humanWhite || ABS(pc) === 6) continue;
-        if (Math.max(Math.abs(FILE(q) - FILE(k)), Math.abs(RANK(q) - RANK(k))) <= 4) out.push([q, "hit"]);
+        if (Math.max(Math.abs(FILE(q) - FILE(k)), Math.abs(RANK(q) - RANK(k))) <= 5) out.push([q, "hit"]);
       }
     }
     return out;
@@ -727,12 +846,13 @@
     }
     if (act) applyHuman(act);
   }
-  const NOW_TEXT = { advance: "Advance: every pawn that can step forward will.", timestop: "The World: freeze everything for 2 turns? Only your king can move." };
+  const NOW_TEXT = { advance: "Advance: every pawn that can step forward will.", timestop: "The World: freeze everything? Only your king can move, for 5 moves.", elephant: "Elephant: summon it on the marked 2x2?", mahoraga: "Summon Mahoraga? Your queen is replaced. It hunts ANY piece." };
+  const AIM_TEXT = { tower: "Tower: tap the opposite corner.", snail: "Immortal Snail: tap a middle square.", confession: "Confession: tap an enemy piece you can capture." };
   function renderBanner() {
     if (!armed || !humanToMove()) { bslot.innerHTML = ""; return; }
     const a = armed, p = P.BYID[a.id];
     let msg, ok = true, go = true;
-    if (a.aim === "target") { msg = p.name + ": tap a highlighted square."; go = false; }
+    if (a.aim === "target") { msg = AIM_TEXT[a.id] || p.name + ": tap a highlighted square."; go = false; }
     else if (a.aim === "line") { msg = a.pick ? p.name + ": erase this line?" : p.name + ": tap where the line should end."; ok = !!a.pick; }
     else if (a.aim === "two") { msg = p.name + ": pick 2 empty squares (" + a.picks.length + "/2)."; ok = a.picks.length === 2; }
     else msg = NOW_TEXT[a.id];
@@ -752,7 +872,7 @@
     const art = "<span class='pi'><img alt='' src='" + (ART["w" + key] || "") + "'></span>";
     const tag = (p.kind === "active" ? "ACTIVE" : "PASSIVE") + " &middot; " + p.rarity.toUpperCase();
     if (p.kind === "passive") {
-      const st = id === "hydra" ? ps.hydra[white ? 0 : 1] + " left" : "Always on";
+      const st = id === "hydra" ? ps.hydra[white ? 0 : 1] + " left" : id === "thorns" ? P.usesLeft(ps, white, id) + " left" : "Always on";
       return "<div class='pw passive' style='--rc:" + c + "'><span class='ptag'>PASSIVE</span>" + art + "<div class='tx'><div class='nmx'>" + p.name + "</div><div class='ty' style='color:" + c + "'>" + tag + "</div><div class='st'>" + st + "</div></div></div>";
     }
     const left = P.usesLeft(ps, white, id), cd = P.cdLeft(ps, white, id);
@@ -760,8 +880,9 @@
     for (let i = 0; i < p.uses; i++) st += "<i" + (i < left ? "" : " class='off'") + "></i>";
     st = "<div class='pips'>" + st + "</div>";
     let txt = "Ready";
-    if (left <= 0) txt = "No uses left"; else if (cd > 0) txt = "Ready in " + cd + (cd === 1 ? " turn" : " turns");
-    const dead = left <= 0 || cd > 0;
+    const lock = !P.unlocked(ps, white);
+    if (left <= 0) txt = "No uses left"; else if (lock) txt = "Unlocks on turn " + (P.LOCK + 1); else if (cd > 0) txt = "Ready in " + cd + (cd === 1 ? " turn" : " turns");
+    const dead = left <= 0 || cd > 0 || lock;
     return "<button class='pw" + (dead ? " used" : "") + (armed && armed.id === id ? " armed" : "") + "' data-pw='" + id + "' style='--rc:" + c + "'>" + art +
       "<div class='tx'><div class='nmx'>" + p.name + "</div><div class='ty' style='color:" + c + "'>" + tag + "</div><div class='st'>" + txt + "</div>" + st + "</div></button>";
   }
@@ -774,7 +895,8 @@
   }
   function noTarget(id) {
     return { spearhead: "No enemy in front of this pawn", hypergamy: "No enemy in front of this pawn", advance: "No pawn can step forward", decree: "No enemy next to your king", guard: "No free square next to your king",
-      ricochet: "No bounce shot from here", trample: "No empty square to jump to", cannon: "No piece to jump and capture", purple: "Nothing to aim at", timestop: "Nothing to freeze", bankai: "Needs a pawn that has moved twice" }[id] || "No target";
+      ricochet: "No bounce shot from here", trample: "No empty square to jump to", cannon: "No piece to jump and capture", purple: "Nothing to aim at", timestop: "Nothing to freeze", bankai: "Needs a pawn that has moved twice",
+      tower: "No free 2x2 corner next to this rook", elephant: "No free 2x2 spot next to this knight", snail: "Needs a free middle square and an enemy to chase", confession: "No enemy piece you can capture", mahoraga: "Cannot summon here" }[id] || "No target";
   }
   function armPower(id) {
     if (!humanToMove() || selected < 0) return;
@@ -989,7 +1111,7 @@
     }
     if (st === E.RESULT.Checkmate) {
       gameOver = true;
-      const winner = game.wtm ? "Black" : "White";
+      const winner = P.loserWhite(game) ? "Black" : "White";
       resultTag = winner === "White" ? "1-0" : "0-1";
       if (mode === "local") { endScreen("Checkmate", winner + " wins by checkmate.", "win"); return true; }
       const youWon = (winner === "White") === humanWhite;
@@ -1063,7 +1185,7 @@
     flip = !humanWhite;
     game = E.startPosition();
     Fxp.warm();
-    const bl = mode === "local" ? {} : C.BOTS[botIndex].pw, hl = mode === "local" ? {} : Save.loadout();
+    const bl = mode === "local" ? {} : P.rollLoad(C.BOTS[botIndex].pw), hl = mode === "local" ? {} : Save.loadout();
     ps = P.newState(game, humanWhite ? hl : bl, humanWhite ? bl : hl);
     try { if (P.has(ps, true, "purple") || P.has(ps, false, "purple")) Fxp.warmPw("purple"); } catch (e) {}
     try { if (P.has(ps, true, "timestop") || P.has(ps, false, "timestop")) Fxp.warmPw("timestop"); } catch (e) {}
@@ -1131,6 +1253,29 @@
     dragEl.style.top = (top / rect.height * 100) + "%";
   }
 
+  let tipEl = null;
+  function hideTip() { if (tipEl) { tipEl.remove(); tipEl = null; } }
+  function showTip(s) {
+    if (!isLive() || mode === "local") { hideTip(); return; }
+    const info = P.seen(game, ps, humanWhite, s);
+    if (!info) { hideTip(); return; }
+    if (!tipEl) { tipEl = document.createElement("div"); tipEl.className = "ctip"; boardEl.appendChild(tipEl); }
+    const top = info.list.reduce((a, p) => (!a || P.RRANK[p.rarity] > P.RRANK[a] ? p.rarity : a), "");
+    tipEl.style.setProperty("--rc", top ? RCOL[top] : "#4d5a4d");
+    tipEl.innerHTML = "<h5>Confession<span>" + info.t + (info.t === 1 ? " turn" : " turns") + " left</span></h5>" +
+      (info.list.length ? info.list.map(p => "<div class='cr' style='--rc:" + RCOL[p.rarity] + "'><b>" + p.name + "</b><span>" + (p.kind === "active" ? "Active" : "Passive") + " &middot; " + P.RNAME(p.rarity) + "</span></div>").join("") : "<div class='cr none'>No powers</div>");
+    const { x, y } = xy(s), W = boardEl.clientWidth, w = tipEl.offsetWidth, h = tipEl.offsetHeight, cell = W / 8;
+    let left = (x + 1) * cell + 6;
+    if (left + w > W - 4) left = x * cell - w - 6;
+    left = Math.max(4, Math.min(W - w - 4, left));
+    let tp = y * cell + cell / 2 - h / 2;
+    tp = Math.max(4, Math.min(W - h - 4, tp));
+    tipEl.style.left = left + "px";
+    tipEl.style.top = tp + "px";
+  }
+  boardEl.addEventListener("pointermove", e => { if (e.pointerType === "mouse" && !dragEl) showTip(squareAt(e.clientX, e.clientY)); });
+  boardEl.addEventListener("pointerleave", hideTip);
+  boardEl.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse") { const s = squareAt(e.clientX, e.clientY); if (P.seen(game, ps, humanWhite, s)) showTip(s); else hideTip(); } });
   document.querySelectorAll("#sideSeg button").forEach(b => {
     b.onclick = () => { document.querySelectorAll("#sideSeg button").forEach(x => x.classList.remove("on")); b.classList.add("on"); sideChoice = b.dataset.side; };
   });
@@ -1260,7 +1405,7 @@
     function init() {
       if (w || inline) return Promise.resolve();
       try {
-        w = new Worker("js/worker.js?v=28");
+        w = new Worker("js/worker.js?v=29");
         w.onmessage = e => { const j = jobs[e.data.id]; if (j) { delete jobs[e.data.id]; j(e.data.analysis); } };
         w.onerror = () => { w = null; inline = true; Object.keys(jobs).forEach(k => { const j = jobs[k]; delete jobs[k]; j(undefined); }); };
       } catch (e) { w = null; inline = true; }
@@ -1498,17 +1643,16 @@
     document.documentElement.style.setProperty("--dark", t.dark);
   }
 
-  function botPowers(i) {
-    const l = P.normLoad(C.BOTS[i].pw), out = [];
-    P.PIECES.forEach(r => l[r[0]].forEach(id => { if (id && out.indexOf(id) < 0) out.push(id); }));
-    return out.map(id => P.BYID[id]);
+  function rarPips(list) {
+    return list.map(r => "<i class='rp' style='--rc:" + RCOL[r] + "' title='" + P.RNAME(r) + "'></i>").join("");
   }
+  function botRar(i) { return P.specRarities(C.BOTS[i].pw); }
   function pieceIcon(p) {
     return "<span class='pi' title='" + p.name + "' style='--vc:" + RCOL[p.rarity] + "'><img alt='' src='" + (ART["w" + p.piece] || "") + "'></span>";
   }
   function piecesRow(i) {
-    const vs = botPowers(i);
-    return vs.length ? vs.map(pieceIcon).join("") : "<span class='classic'>Classic chess</span>";
+    const rs = botRar(i);
+    return rs.length ? rarPips(rs) : "<span class='classic'>Classic chess</span>";
   }
   function makeBotCard(i, n) {
     const b = C.BOTS[i];
@@ -1532,14 +1676,15 @@
     const rec = Save.data().stats.bots[i] || { w: 0, l: 0, d: 0 };
     const first = Save.winPay(i).first;
     const base = Save.base(i);
-    const vs = botPowers(i);
-    const rules = vs.length
-      ? vs.map(v => "<div class='rule'>" + pieceIcon(v) + "<div><b>" + v.name + "</b><span style='color:" + RCOL[v.rarity] + "'>" + (v.kind === "active" ? "Active" : "Passive") + " &middot; " + P.RNAME(v.rarity) + " &middot; " + P.PIECES.find(x => x[0] === v.piece)[1] + "</span><span>" + v.desc + "</span></div></div>").join("")
-      : "<div class='rule'><div><b>Standard rules</b><span>No powers. Just chess.</span></div></div>";
+    const rs = botRar(i), cnt = {};
+    rs.forEach(r => { cnt[r] = (cnt[r] || 0) + 1; });
+    const rules = rs.length
+      ? "<div class='rarsum'>" + P.RARITIES.filter(r => cnt[r]).map(r => "<span style='--rc:" + RCOL[r] + "'><i class='rp' style='--rc:" + RCOL[r] + "'></i>" + cnt[r] + " " + P.RNAME(r) + "</span>").join("") + "</div><p class='rarnote'>Which powers it gets is random every game.</p>"
+      : "<p class='rarnote'>No powers. Just chess.</p>";
     overlay.innerHTML =
       "<div class='modal binfo' style='--tc:" + b.color + "'><div class='bih'>" + discHtml(b.art) +
       "<div><span class='ek'>Bot " + (i + 1) + " of " + C.BOTS.length + "</span><h3>" + b.name + "</h3><span class='bsub'>" + b.rating + " rating</span></div></div>" +
-      "<div class='bib'><p class='bq'>" + b.blurb + "</p><h4>Powers in play</h4>" + rules +
+      "<div class='bib'><p class='bq'>" + b.blurb + "</p><h4>Powers</h4>" + rules +
       "<div class='bpay'><span class='coin'></span><b>+" + (first ? base : Save.winPay(i).pay) + "</b><em>" + (first ? "first win" : "rematch win") +
       (first ? "" : " (first win was +" + base + ")") + "</em></div>" +
       "<p class='bnote'>" + (rec.w + rec.d + rec.l ? "Your record: " + rec.w + "W " + rec.d + "D " + rec.l + "L" : "You have not played this bot yet.") + "</p>" +
@@ -1607,6 +1752,7 @@
     if (st.fen) {
       game = new E.State().loadFen(st.fen);
       ps = P.newState(game, st.load || {}, {});
+      ps.tn = [P.LOCK, P.LOCK];
       if (st.setup) st.setup(game, ps);
       humanWhite = true; flip = false; gameOver = false; thinking = false;
       resetHistory();
@@ -1661,7 +1807,8 @@
     }
     teachBusy = true; hintMove = null;
     const cut = a.pw && Fxp.hasPre(a.pw);
-    playPly(a, () => {
+    const runAct = cb => { if (a.pw && P.BYID[a.pw].free) { P.applyFree(game, ps, a); Sound.notify(); render(); cb(); } else playPly(a, cb); };
+    runAct(() => {
       setTimeout(() => Sound.correct(), 170);
       const r = boardEl.getBoundingClientRect(), p = xy(a.to >= 0 ? a.to : a.from);
       Fx.confetti(r.left + (p.x + 0.5) * r.width / 8, r.top + (p.y + 0.5) * r.height / 8, 26);
@@ -1837,7 +1984,7 @@
     const own = Save.has("pw", p.id), row = d.eq.pw[p.piece], at = row.indexOf(p.id), c = RCOL[p.rarity];
     let st = "Not found yet";
     if (own) st = at === invSlot ? "Equipped in Slot " + (at + 1) : at >= 0 ? "In Slot " + (at + 1) + " &middot; tap to move" : "Tap to equip";
-    const uses = p.kind === "passive" ? (p.id === "hydra" ? "3 a game" : "Always on")
+    const uses = p.kind === "passive" ? (p.id === "hydra" ? "3 a game" : p.id === "thorns" ? "2 a game" : "Always on")
       : p.uses + (p.uses === 1 ? " use" : " uses") + (p.cd ? " &middot; " + p.cd + " turn cooldown" : " &middot; no cooldown");
     return "<button class='shc2" + (own && at === invSlot ? " on" : "") + (own ? "" : " lock") + "'" + (own ? "" : " disabled") + " data-pw='" + p.piece + ":" + p.id + "'>" +
       (fr.indexOf(p.id) >= 0 ? "<i class='shstar'>*</i>" : "") + disc(p.piece, [p], c) +

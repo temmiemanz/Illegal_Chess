@@ -109,8 +109,33 @@
     L("timestop", "k", "The World", [
       S("timestop", { k: ["timestop"] }, { text: "The World: the whole world freezes. Every piece, even yours, cannot move. Only your king can. " + HOW, fen: "4k3/8/8/8/3p4/8/8/R2QK2R w KQ - 0 1", reply: { pass: true }, hint: ["e1", "e1"] }),
       { text: "Time is stopped. Black skips its turn. Walk your king one step.", accept: kmove, reply: { pass: true } },
-      { text: "Black is frozen again, so you move again. One more king step!", accept: kmove },
-      { text: "That was 2 free moves. Then time starts again. 1 use per game." }
+      { text: "Black is frozen again, so you move again. Keep walking!", accept: kmove, reply: { pass: true } },
+      { text: "One more king step. You get 5 free king moves in a real game.", accept: kmove },
+      { text: "That was 3 of your 5 free moves. Then time starts again. 1 use per game." }
+    ]),
+    L("thorns", "p", "Thorns", [
+      { text: "Thorns is always on. When a pawn or knight takes one of your pawns, that piece dies too. Move your king to f2 and watch the black pawn.", fen: "4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", load: { p: ["thorns"] }, accept: (m, g) => !m.pw && m.to === n("f2") && ABS(g.sq[m.from]) === 6, reply: { mv: ["d5", "e4"] }, hint: ["e1", "f2"] },
+      { text: "Bishops, rooks and bigger pieces are safe to take your pawn. 2 times a game." }
+    ]),
+    L("tower", "r", "Tower", [
+      S("tower", { r: ["tower"] }, { text: "Tower: your rook becomes one corner of a 2x2 tower. " + HOW + " Then tap the opposite corner.", fen: "4k3/8/8/8/8/8/8/R3K3 w - - 0 1", hint: ["a1", "b2"] }),
+      { text: "The tower cannot move or be taken, and it blocks lines. The number is how many turns until it goes back to normal. All four squares must be empty. 1 use per game." }
+    ]),
+    L("confession", "b", "Confession", [
+      S("confession", { b: ["confession"] }, { text: "Confession: pick an enemy piece you can capture. For 3 turns you can hover it to see its powers. Tap the black pawn. " + HOW, fen: "4k3/8/8/3p4/4B3/8/8/4K3 w - - 0 1", setup: (g, ps) => { ps.load[1].p = ["hydra", "thorns"]; }, hint: ["e4", "d5"] }),
+      { text: "Now hover (or tap) the black pawn to read its powers. You see the powers, never how many uses are left. This does not use your turn. 2 uses per game." }
+    ]),
+    L("elephant", "n", "Elephant", [
+      S("elephant", { n: ["elephant"] }, { text: "Elephant: a 2x2 elephant appears on the closest free spot next to your knight. " + HOW, fen: "4k3/8/8/8/3N4/8/8/4K3 w - - 0 1", reply: { mv: ["e8", "e7"] }, hint: ["d4", "d4"] }),
+      { text: "It wanders on its own after every Black move, for 12 moves. It cannot take or be taken, and it blocks lines. 1 use per game." }
+    ]),
+    L("mahoraga", "q", "Summon Mahoraga", [
+      S("mahoraga", { q: ["mahoraga"] }, { text: "Summon Mahoraga: your queen is replaced by Mahoraga. " + HOW, fen: "4k3/8/8/8/8/1p6/8/Q3K3 w - - 0 1", reply: { mv: ["e8", "e7"] }, hint: ["a1", "a1"] }),
+      { text: "After every Black move it hunts the weakest piece in sight, then the closest, of either team. It walks around pieces if it can and takes them if it must. It cannot be taken. 1 use per game." }
+    ]),
+    L("snail", "q", "Immortal Snail", [
+      S("snail", { q: ["snail"] }, { text: "Immortal Snail: a snail appears on a free middle square. " + HOW, fen: "4k3/8/3p4/8/8/8/8/Q3K3 w - - 0 1", reply: { mv: ["e8", "e7"] }, hint: ["a1", "d5"] }),
+      { text: "It crawls after one random enemy piece (never a queen or king) and dies when it takes it. It cannot be taken. 1 use per game." }
     ]),
     L("bankai", "p", "Bankai", [
       S("bankai", { p: ["bankai"] }, { text: "Bankai: a pawn that has moved at least twice slides like a queen for one move. " + HOW, fen: "4k3/8/8/8/4P3/8/8/4K3 w - - 0 1", setup: (g, ps) => { ps.pw[n("e4")] = { m: 3, f: 4 }; }, hint: ["e4", "e4"] }),

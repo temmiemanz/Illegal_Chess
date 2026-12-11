@@ -9,8 +9,8 @@
   const BOT_ART = C.BOTS.map(b => b.art);
   const GLYPH = { 1: "wp", 2: "wn", 3: "wb", 4: "wr", 5: "wq", 6: "wk" };
   const ART = window.ICPIECES || {};
-  ART.snail = "assets/snail.webp?v=29";
-  ART.wheel = "assets/wheel.webp?v=29";
+  ART.snail = "assets/snail.webp?v=30";
+  ART.wheel = "assets/wheel.webp?v=30";
   function code(p) {
     if (ABS(p) === 9) return "snail";
     if (ABS(p) === 10) return "wheel";
@@ -313,7 +313,7 @@
 
   function initWorker() {
     try {
-      worker = new Worker("js/worker.js?v=29");
+      worker = new Worker("js/worker.js?v=30");
       worker.onmessage = e => { if (e.data && e.data.move) onBotMove(e.data.move, e.data.gen); };
       worker.onerror = () => { worker = null; if (thinking) runInline(ROSTER[botIndex][2], reqId, P.anyLoad(ps)); };
     } catch (err) { worker = null; }
@@ -474,7 +474,7 @@
         if (!el) {
           el = document.createElement("div");
           el.className = "big ele";
-          el.innerHTML = "<img alt='' draggable='false' src='assets/elephant.webp?v=29'>";
+          el.innerHTML = "<img alt='' draggable='false' src='assets/elephant.webp?v=30'>";
           boardEl.appendChild(el);
           bigEls[ek] = el;
         }
@@ -529,7 +529,7 @@
       }
     }
     if (isLive()) {
-      ps.drops.forEach(d => { const h = addHl(d.sq, "mark"); h.innerHTML = "<img src='assets/radio.webp?v=29' alt='' draggable='false'>"; });
+      ps.drops.forEach(d => { const h = addHl(d.sq, "mark"); h.innerHTML = "<img src='assets/radio.webp?v=30' alt='' draggable='false'>"; });
       if (armed) armedMarks().forEach(m => addHl(m[0], m[1]));
     }
     if ((!gameOver || !isLive()) && (isLive() ? P.inCheckPw(st, ps, st.wtm) : E.inCheck(st, st.wtm))) {
@@ -1189,6 +1189,7 @@
     ps = P.newState(game, humanWhite ? hl : bl, humanWhite ? bl : hl);
     try { if (P.has(ps, true, "purple") || P.has(ps, false, "purple")) Fxp.warmPw("purple"); } catch (e) {}
     try { if (P.has(ps, true, "timestop") || P.has(ps, false, "timestop")) Fxp.warmPw("timestop"); } catch (e) {}
+    try { if (P.has(ps, true, "mahoraga") || P.has(ps, false, "mahoraga")) Fxp.warmPw("mahoraga"); } catch (e) {}
     resetLog();
     addLog("Game started" + (mode === "local" ? "" : " against " + ROSTER[botIndex][0]));
     gen++;
@@ -1405,7 +1406,7 @@
     function init() {
       if (w || inline) return Promise.resolve();
       try {
-        w = new Worker("js/worker.js?v=29");
+        w = new Worker("js/worker.js?v=30");
         w.onmessage = e => { const j = jobs[e.data.id]; if (j) { delete jobs[e.data.id]; j(e.data.analysis); } };
         w.onerror = () => { w = null; inline = true; Object.keys(jobs).forEach(k => { const j = jobs[k]; delete jobs[k]; j(undefined); }); };
       } catch (e) { w = null; inline = true; }

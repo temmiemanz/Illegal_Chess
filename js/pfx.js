@@ -208,7 +208,7 @@ window.ICPfx = (function () {
     const nd = nz.getChannelData(0); for (let i = 0; i < nl; i++) nd[i] = Math.random() * 2 - 1;
     return ac;
   }
-  const PA = { m4a: "assets/purple.m4a?v=29", mp3: "assets/purple.mp3?v=29" };
+  const PA = { m4a: "assets/purple.m4a?v=30", mp3: "assets/purple.mp3?v=30" };
   let paBuf = null, paTry = null, paOn = false;
   function loadPA() {
     if (paBuf) return Promise.resolve(paBuf);
@@ -235,7 +235,7 @@ window.ICPfx = (function () {
       }
     };
   }
-  const TWA = { m4a: "assets/theworld.m4a?v=29", mp3: "assets/theworld.mp3?v=29" };
+  const TWA = { m4a: "assets/theworld.m4a?v=30", mp3: "assets/theworld.mp3?v=30" };
   let twBuf = null, twTry = null;
   function loadTW() {
     if (twBuf) return Promise.resolve(twBuf);
@@ -651,9 +651,15 @@ window.ICPfx = (function () {
     return o;
   }
 
-  const PV = { mp4: "assets/purple.mp4?v=29", webm: "assets/purple.webm?v=29", orb: "assets/orb.webp?v=29" };
+  const MH = { mp4: "assets/mahoraga.mp4?v=30" };
+  let mhVid = null;
+  function prefetchMah() {
+    if (mhVid) return;
+    try { mhVid = document.createElement("video"); mhVid.preload = "auto"; mhVid.playsInline = true; mhVid.setAttribute("playsinline", ""); mhVid.src = MH.mp4; mhVid.load(); } catch (e) { mhVid = null; }
+  }
+  const PV = { mp4: "assets/purple.mp4?v=30", webm: "assets/purple.webm?v=30", orb: "assets/orb.webp?v=30" };
   let orbTex = null, orbTry = false;
-  const IMG = { hyper: "assets/hyper.webp?v=29", spear: "assets/spear.png?v=29", ball: "assets/ball.webp?v=29", radio: "assets/radio.webp?v=29" };
+  const IMG = { hyper: "assets/hyper.webp?v=30", spear: "assets/spear.png?v=30", ball: "assets/ball.webp?v=30", radio: "assets/radio.webp?v=30" };
   let imgT = null, imgTry = null;
   function loadImgs() {
     if (imgT) return Promise.resolve(imgT);
@@ -947,6 +953,60 @@ window.ICPfx = (function () {
     await wait(0.9);
     delete filt.shock; delete filt.shock2; world.filters = null;
     end();
+  }
+
+  async function cutsceneMahoraga(m, white, ctx) {
+    if (document.hidden) return;
+    prefetchMah();
+    const vid = mhVid;
+    if (!vid) return;
+    mhVid = null;
+    const ov = dom("pfx-mh", "<div class='sk'>Tap to skip</div>");
+    ov.insertBefore(vid, ov.firstChild);
+    let skipped = false, ended = false;
+    const finish = () => { if (!ended) { ended = true; try { vid.pause(); } catch (e) {} } };
+    ov.addEventListener("pointerdown", () => { skipped = true; finish(); });
+    try { vid.currentTime = 0; } catch (e) {}
+    vid.muted = muted();
+    vid.controls = false;
+    vid.disablePictureInPicture = true;
+    requestAnimationFrame(() => ov.classList.add("on"));
+    await wait(0.4);
+    const ready = await new Promise(res => {
+      let done = false;
+      const fin = v => { if (!done) { done = true; res(v); } };
+      if (vid.readyState >= 3) return fin(true);
+      ["canplay", "canplaythrough", "loadeddata"].forEach(n => vid.addEventListener(n, () => { if (vid.readyState >= 3) fin(true); }));
+      vid.addEventListener("error", () => fin(false), { once: true });
+      try { vid.load(); } catch (e) {}
+      setTimeout(() => fin(vid.readyState >= 2), 6000);
+    });
+    let started = false;
+    if (ready && !skipped) {
+      const startedP = new Promise(res => vid.addEventListener("playing", () => { started = true; res(); }, { once: true }));
+      let pr = null;
+      try { pr = vid.play(); } catch (e) { pr = null; }
+      if (pr && pr.catch) {
+        await pr.catch(async () => {
+          vid.muted = true;
+          try { await vid.play(); } catch (e) {}
+        });
+      }
+      await Promise.race([startedP, new Promise(res => setTimeout(res, 3500))]);
+    }
+    if (started && !skipped) {
+      await new Promise(res => {
+        const done = () => res();
+        vid.addEventListener("ended", done, { once: true });
+        vid.addEventListener("error", done, { once: true });
+        const chk = setInterval(() => { if (skipped || ended || vid.ended) { clearInterval(chk); done(); } }, 80);
+        setTimeout(() => { clearInterval(chk); done(); }, ((isFinite(vid.duration) ? vid.duration : 27) + 4) * 1000);
+      });
+    }
+    finish();
+    ov.querySelector(".sk").style.display = "none";
+    later(() => ov.classList.remove("on"), 150);
+    later(() => { try { ov.remove(); } catch (e) {} }, 1500);
   }
 
   async function cutsceneBankai(m, white, ctx) {
@@ -1325,14 +1385,14 @@ window.ICPfx = (function () {
   function warm() { if (enabled()) init().then(ok => { if (ok) loadImgs(); }); }
 
   return {
-    enabled, setEnabled, warm, warmPw(id) { if (enabled() && id === "purple") { prefetchPurple(); loadPA(); } else if (enabled() && id === "timestop") loadTW(); }, post, world: world_,
+    enabled, setEnabled, warm, warmPw(id) { if (enabled() && id === "purple") { prefetchPurple(); loadPA(); } else if (enabled() && id === "timestop") loadTW(); else if (enabled() && id === "mahoraga") prefetchMah(); }, post, world: world_,
     pre(m, white, ctx) {
       if (!enabled()) return Promise.resolve();
-      const fn = m.pw === "timestop" ? cutsceneTimeStop : m.pw === "purple" ? cutscenePurple : (m.pw === "spearhead" || m.pw === "hypergamy" || m.pw === "cannon") ? cutsceneStrike : null;
+      const fn = m.pw === "timestop" ? cutsceneTimeStop : m.pw === "purple" ? cutscenePurple : m.pw === "mahoraga" ? cutsceneMahoraga : (m.pw === "spearhead" || m.pw === "hypergamy" || m.pw === "cannon") ? cutsceneStrike : null;
       if (!fn) return Promise.resolve();
       live = [];
       return Promise.race([fn(m, white, ctx), new Promise(r => setTimeout(r, 40000))]).catch(() => {}).then(() => { live = null; });
     },
-    hasPre(id) { return enabled() && (id === "timestop" || id === "purple" || id === "spearhead" || id === "hypergamy" || id === "cannon"); }
+    hasPre(id) { return enabled() && (id === "timestop" || id === "purple" || id === "mahoraga" || id === "spearhead" || id === "hypergamy" || id === "cannon"); }
   };
 })();
